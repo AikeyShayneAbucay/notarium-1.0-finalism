@@ -1,4 +1,4 @@
-import { Component, ContentChild, EventEmitter, Input, Output, TemplateRef, inject } from '@angular/core';
+import { Component, ContentChild, EventEmitter, Input, Output, TemplateRef } from '@angular/core';
 import { NgTemplateOutlet } from '@angular/common';
 import { UiIcon } from './icon';
 
@@ -40,6 +40,7 @@ import { UiIcon } from './icon';
         max-height: calc(100vh - 40px);
         display: flex;
         flex-direction: column;
+        position: relative;
       }
 
       @keyframes box-in {
@@ -87,6 +88,7 @@ import { UiIcon } from './icon';
         display: inline-flex;
         align-items: center;
         justify-content: center;
+        cursor: pointer;
         transition: all 0.15s ease;
       }
 
@@ -106,8 +108,10 @@ import { UiIcon } from './icon';
         background: #f8fafc;
         display: flex;
         justify-content: flex-end;
+        align-items: center;
         gap: 10px;
         flex: none;
+        position: relative;
       }
     `,
   ],
@@ -115,15 +119,19 @@ import { UiIcon } from './icon';
     @if (open) {
       <div class="ov" (click)="close.emit()">
         <div class="box" [style.max-width]="width" (click)="$event.stopPropagation()">
-          <header class="head">
-            <div class="title">{{ title }}</div>
-            <button type="button" class="x" aria-label="Close" (click)="close.emit()">
-              <ui-icon name="close" size="17" />
-            </button>
-          </header>
-          <div class="bd"><ng-content /></div>
+          @if (customHead) {
+            <ng-container [ngTemplateOutlet]="customHead" />
+          } @else {
+            <header class="head">
+              <div class="title">{{ title }}</div>
+              <button type="button" class="x" aria-label="Close" (click)="close.emit()">
+                <ui-icon name="close" size="17" />
+              </button>
+            </header>
+          }
+          <div class="bd" [class]="bodyClass"><ng-content /></div>
           @if (foot) {
-            <div class="ft">
+            <div class="ft" [class]="footClass">
               <ng-container [ngTemplateOutlet]="foot" />
             </div>
           }
@@ -136,6 +144,9 @@ export class UiModal {
   @Input() open = false;
   @Input() title = 'Dialog';
   @Input() width = '520px';
+  @Input() bodyClass = '';
+  @Input() footClass = '';
   @Output() close = new EventEmitter<void>();
+  @ContentChild('head') customHead?: TemplateRef<unknown>;
   @ContentChild('foot') foot?: TemplateRef<unknown>;
 }

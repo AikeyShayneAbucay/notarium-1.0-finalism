@@ -324,49 +324,181 @@ interface RecordForm {
       </ng-template>
     </ui-modal>
 
-    <!-- view details modal -->
-    <ui-modal [open]="viewRec !== null" title="Notarization Record Details" width="560px" (close)="viewRec = null">
+    <!-- view details modal (matches sample UI design) -->
+    <ui-modal [open]="viewRec !== null" width="650px" (close)="viewRec = null">
+      <ng-template #head>
+        <header class="rd-modal-header">
+          <!-- Top right gold decorative swoosh -->
+          <svg class="rd-header-swoosh" viewBox="0 0 200 90" fill="none">
+            <path d="M10 0 C70 45 130 75 200 45" stroke="#c9a544" stroke-width="1.8" opacity="0.65" />
+            <path d="M40 0 C95 32 150 52 200 15" stroke="#c9a544" stroke-width="1.2" opacity="0.4" />
+          </svg>
+
+          <div class="rd-header-left">
+            <!-- NOTARIX Scales of Justice Logo in Gold -->
+            <svg class="rd-scales-logo" viewBox="0 0 64 64" fill="none" stroke="#d5ae4f" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="32" cy="9" r="1.4" fill="#d5ae4f" stroke="none" />
+              <path d="M32 12v36" />
+              <path d="M12 18h40" />
+              <path d="M12 18l-7 11M12 18l7 11" />
+              <path d="M2.5 29a9.5 7.5 0 0 0 19 0" />
+              <path d="M52 18l-7 11M52 18l7 11" />
+              <path d="M42.5 29a9.5 7.5 0 0 0 19 0" />
+              <path d="M22 52h20" />
+              <path d="M25 48h14" />
+            </svg>
+
+            <div class="rd-header-divider"></div>
+
+            <div class="rd-header-titles">
+              <h2 class="rd-header-title">Notarization Record Details</h2>
+              <p class="rd-header-sub">View complete information about this notarization record.</p>
+            </div>
+          </div>
+
+          <button type="button" class="rd-header-close" aria-label="Close" (click)="viewRec = null">
+            <ui-icon name="close" size="18" />
+          </button>
+        </header>
+      </ng-template>
+
       @if (viewRec; as vr) {
-        <div class="rd-grid">
-          <div class="rd-row">
-            <span>Document No.</span>
-            <b class="doc-no">{{ vr.documentNo }}</b>
+        <!-- Hero section with document seal art & prominent Doc No -->
+        <div class="rd-hero">
+          <div class="doc-badge-wrap">
+            <span class="sparkle sp-1">✦</span>
+            <span class="sparkle sp-2">✦</span>
+            <span class="sparkle sp-3">✦</span>
+            <div class="doc-badge-circle">
+              <svg class="doc-badge-art" viewBox="0 0 64 64" fill="none">
+                <!-- Paper sheet -->
+                <path d="M16 8 H40 L50 18 V56 H16 Z" fill="#ffffff" stroke="#17483a" stroke-width="2.6" stroke-linejoin="round"/>
+                <path d="M40 8 V18 H50" fill="#e8f3ef" stroke="#17483a" stroke-width="2.6" stroke-linejoin="round"/>
+                <!-- Text lines -->
+                <path d="M22 24 H36" stroke="#17483a" stroke-width="2.2" stroke-linecap="round"/>
+                <path d="M22 32 H42" stroke="#17483a" stroke-width="2.2" stroke-linecap="round"/>
+                <path d="M22 40 H38" stroke="#17483a" stroke-width="2.2" stroke-linecap="round"/>
+                <!-- Green wax seal -->
+                <circle cx="43" cy="45" r="9" fill="#17483a"/>
+                <circle cx="43" cy="45" r="7" stroke="#256b57" stroke-width="1.5" stroke-dasharray="2 1"/>
+                <circle cx="43" cy="45" r="5" fill="#205c4a"/>
+                <!-- Ribbons -->
+                <path d="M38 52 L36 61 L40 58 L42 61 L42 53" fill="#17483a"/>
+                <path d="M44 53 L45 61 L48 58 L51 61 L48 52" fill="#17483a"/>
+              </svg>
+            </div>
           </div>
-          <div class="rd-row">
-            <span>Document Type</span>
-            <b>{{ vr.type }}</b>
+
+          <div class="rd-hero-info">
+            <div class="rd-hero-top">
+              <span class="rd-hero-docno">{{ vr.documentNo }}</span>
+              <span class="rd-status-pill" [class]="statusClass(vr.status)">
+                @if (vr.status === 'Submitted') {
+                  <ui-icon name="check-circle" size="14" />
+                } @else {
+                  <ui-icon name="clock" size="14" />
+                }
+                {{ vr.status }}
+              </span>
+            </div>
+            <div class="rd-hero-type">{{ vr.type }}</div>
           </div>
-          <div class="rd-row">
-            <span>Client Name</span>
-            <b class="rd-client">{{ vr.clientName }}</b>
+        </div>
+
+        <!-- 6 Info Cards Grid -->
+        <div class="rd-cards-grid">
+          <!-- Card 1: Document Type -->
+          <div class="rd-card">
+            <div class="rd-card-icon">
+              <ui-icon name="file" size="19" />
+            </div>
+            <div class="rd-card-content">
+              <span class="rd-card-label">Document Type</span>
+              <strong class="rd-card-value">{{ vr.type }}</strong>
+            </div>
           </div>
-          <div class="rd-row">
-            <span>Date Notarized</span>
-            <b>{{ fmt(vr.dateNotarized) }}</b>
+
+          <!-- Card 2: Client Name -->
+          <div class="rd-card">
+            <div class="rd-card-icon">
+              <ui-icon name="user" size="19" />
+            </div>
+            <div class="rd-card-content">
+              <span class="rd-card-label">Client Name</span>
+              <strong class="rd-card-value">{{ vr.clientName }}</strong>
+            </div>
           </div>
-          <div class="rd-row">
-            <span>Status</span>
-            <span class="status-badge" [class]="statusClass(vr.status)">{{ vr.status }}</span>
+
+          <!-- Card 3: Date Notarized -->
+          <div class="rd-card">
+            <div class="rd-card-icon">
+              <ui-icon name="calendar" size="19" />
+            </div>
+            <div class="rd-card-content">
+              <span class="rd-card-label">Date Notarized</span>
+              <strong class="rd-card-value">{{ fmt(vr.dateNotarized) }}</strong>
+            </div>
           </div>
-          <div class="rd-row">
-            <span>Location</span>
-            <span class="loc-badge">
-              <ui-icon name="building" size="14" />
-              {{ vr.location }}
-            </span>
+
+          <!-- Card 4: Location -->
+          <div class="rd-card">
+            <div class="rd-card-icon">
+              <ui-icon name="landmark" size="19" />
+            </div>
+            <div class="rd-card-content">
+              <span class="rd-card-label">Location</span>
+              <strong class="rd-card-value">{{ vr.location }}</strong>
+            </div>
+          </div>
+
+          <!-- Card 5: Status -->
+          <div class="rd-card">
+            <div class="rd-card-icon status-badge-icon" [class]="statusClass(vr.status)">
+              <ui-icon name="check" size="15" />
+            </div>
+            <div class="rd-card-content">
+              <span class="rd-card-label">Status</span>
+              <div class="rd-card-status-wrap">
+                <span class="rd-status-pill inline" [class]="statusClass(vr.status)">
+                  {{ vr.status }}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Card 6: Additional Information -->
+          <div class="rd-card">
+            <div class="rd-card-icon">
+              <ui-icon name="list" size="19" />
+            </div>
+            <div class="rd-card-content">
+              <span class="rd-card-label">Additional Information</span>
+              <span class="rd-card-muted-italic">No additional notes for this record.</span>
+            </div>
           </div>
         </div>
       }
+
       <ng-template #foot>
-        <button class="btn btn-light" type="button" (click)="viewRec = null">Close</button>
-        @if (viewRec; as vr) {
-          <button class="btn btn-red" type="button" (click)="deleteFromView(vr)">
-            <ui-icon name="trash" size="14" /> Delete Record
-          </button>
-          <button class="btn btn-green" type="button" (click)="editFromView(vr)">
-            <ui-icon name="edit" size="14" /> Edit Record
-          </button>
-        }
+        <!-- Bottom left green & gold corner wave accent -->
+        <svg class="rd-foot-wave" viewBox="0 0 120 56" fill="none">
+          <path d="M0 56 L0 18 Q45 8 75 34 T120 56 Z" fill="#12332b" />
+          <path d="M0 18 Q45 8 75 34 T120 56" stroke="#c9a544" stroke-width="1.8" />
+        </svg>
+
+        <!-- Right-aligned action buttons (ONLY Delete Record & Edit Record, NO Close button) -->
+        <div class="rd-foot-actions">
+          @if (viewRec; as vr) {
+            <button class="btn-rd-delete" type="button" (click)="deleteFromView(vr)">
+              <ui-icon name="trash" size="15" />
+              <span>Delete Record</span>
+            </button>
+            <button class="btn-rd-edit" type="button" (click)="editFromView(vr)">
+              <ui-icon name="edit" size="15" />
+              <span>Edit Record</span>
+            </button>
+          }
+        </div>
       </ng-template>
     </ui-modal>
 
@@ -738,56 +870,325 @@ interface RecordForm {
         padding: 9px 12px;
       }
 
-      .rd-grid { display: grid; grid-template-columns: 1fr; }
-      .rd-row {
+      /* ── Sample UI: Notarization Record Details Modal ── */
+      .rd-modal-header {
+        position: relative;
+        background: linear-gradient(135deg, #10382c 0%, #0d2e24 100%);
+        padding: 16px 22px;
         display: flex;
         justify-content: space-between;
         align-items: center;
-        gap: 14px;
-        padding: 13px 2px;
-        border-bottom: 1px solid #f0ede3;
-        font-size: 14px;
+        border-bottom: 2px solid rgba(201, 165, 68, 0.4);
+        overflow: hidden;
       }
-      .rd-row:last-child { border-bottom: 0; }
-      .rd-row span { color: #7c848e; }
-      .rd-row b { color: #263444; font-weight: 600; text-align: right; }
-      .rd-row .doc-no { color: var(--navy); font-weight: 700; font-family: var(--font-mono); font-size: 15px; }
-      .rd-client { color: #0f172a; font-weight: 700; }
-
-      .status-badge {
-        display: inline-flex;
+      .rd-header-swoosh {
+        position: absolute;
+        right: 46px;
+        top: -6px;
+        width: 190px;
+        height: 85px;
+        pointer-events: none;
+      }
+      .rd-header-left {
+        display: flex;
         align-items: center;
-        padding: 3px 10px;
-        border-radius: var(--radius-full);
+        position: relative;
+        z-index: 2;
+      }
+      .rd-scales-logo {
+        width: 44px;
+        height: 44px;
+        flex: none;
+      }
+      .rd-header-divider {
+        width: 1px;
+        height: 36px;
+        background: rgba(213, 174, 79, 0.4);
+        margin: 0 14px;
+      }
+      .rd-header-titles {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .rd-header-title {
+        color: #ffffff;
+        font-family: 'Playfair Display', Georgia, serif;
+        font-size: 19px;
+        font-weight: 700;
+        margin: 0;
+        letter-spacing: -0.01em;
+      }
+      .rd-header-sub {
+        color: rgba(255, 255, 255, 0.80);
         font-size: 12px;
-        font-weight: 600;
-        letter-spacing: 0.02em;
+        margin: 0;
       }
-      .status-badge.st-submitted {
-        background: var(--green-surface);
-        color: var(--green-800);
-        border: 1px solid var(--green-border);
+      .rd-header-close {
+        position: relative;
+        z-index: 2;
+        background: transparent;
+        border: 0;
+        color: #ffffff;
+        width: 32px;
+        height: 32px;
+        border-radius: 6px;
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        transition: background 0.15s ease, transform 0.15s ease;
       }
-      .status-badge.st-submission {
-        background: var(--status-pending-bg);
-        color: var(--status-pending-text);
-        border: 1px solid var(--status-pending-border);
-      }
-      .status-badge.st-office {
-        background: #f1f5f9;
-        color: var(--navy);
-        border: 1px solid #cbd5e1;
+      .rd-header-close:hover {
+        background: rgba(255, 255, 255, 0.15);
+        transform: scale(1.05);
       }
 
-      .loc-badge {
+      /* Hero section */
+      .rd-hero {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+        padding: 4px 6px 18px;
+        border-bottom: 1px solid #f1f5f9;
+      }
+      .doc-badge-wrap {
+        position: relative;
+        width: 82px;
+        height: 82px;
+        display: grid;
+        place-items: center;
+        flex: none;
+      }
+      .doc-badge-circle {
+        width: 74px;
+        height: 74px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, #e3f2ec 0%, #edf7f3 100%);
+        border: 1px solid rgba(23, 72, 58, 0.12);
+        display: grid;
+        place-items: center;
+      }
+      .doc-badge-art {
+        width: 50px;
+        height: 50px;
+      }
+      .sparkle {
+        position: absolute;
+        pointer-events: none;
+      }
+      .sp-1 { top: 2px; right: 2px; font-size: 12px; color: #c9a544; }
+      .sp-2 { bottom: 4px; left: -2px; font-size: 14px; color: #17483a; opacity: 0.85; }
+      .sp-3 { top: 10px; left: 2px; font-size: 10px; color: #c9a544; }
+
+      .rd-hero-info {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        min-width: 0;
+      }
+      .rd-hero-top {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      .rd-hero-docno {
+        font-family: var(--font-heading);
+        font-size: 25px;
+        font-weight: 800;
+        color: #0f172a;
+        letter-spacing: -0.01em;
+      }
+      .rd-hero-type {
+        font-size: 15px;
+        color: #64748b;
+        font-weight: 500;
+      }
+
+      .rd-status-pill {
         display: inline-flex;
         align-items: center;
         gap: 6px;
-        color: #334155;
+        padding: 4px 12px;
+        border-radius: 20px;
+        font-size: 12px;
         font-weight: 600;
-        font-size: 13.5px;
+        letter-spacing: 0.01em;
       }
-      .loc-badge .app-icon { color: var(--gold); }
+      .rd-status-pill.st-submission {
+        background: #fef3c7;
+        color: #92400e;
+        border: 1px solid #fde68a;
+      }
+      .rd-status-pill.st-submitted {
+        background: #ecfdf5;
+        color: #065f46;
+        border: 1px solid #a7f3d0;
+      }
+      .rd-status-pill.st-office {
+        background: #eff6ff;
+        color: #1e40af;
+        border: 1px solid #bfdbfe;
+      }
+
+      /* 6 Info Cards Grid */
+      .rd-cards-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+        margin-top: 18px;
+      }
+      .rd-card {
+        background: #f8fafc;
+        border: 1px solid #eef2f6;
+        border-radius: 12px;
+        padding: 12px 16px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        transition: border-color 0.15s ease, background-color 0.15s ease;
+      }
+      .rd-card:hover {
+        background: #fdfefe;
+        border-color: #cbd5e1;
+      }
+      .rd-card-icon {
+        width: 32px;
+        height: 32px;
+        display: grid;
+        place-items: center;
+        color: #1e293b;
+        flex: none;
+      }
+      .status-badge-icon {
+        width: 24px;
+        height: 24px;
+        border-radius: 50%;
+        background: #12332b;
+        color: #ffffff;
+      }
+      .status-badge-icon.st-submission {
+        background: #12332b;
+        color: #ffffff;
+      }
+      .status-badge-icon.st-submitted {
+        background: #059669;
+        color: #ffffff;
+      }
+      .rd-card-content {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+      }
+      .rd-card-label {
+        font-size: 11.5px;
+        color: #64748b;
+        font-weight: 500;
+      }
+      .rd-card-value {
+        font-size: 14px;
+        color: #0f172a;
+        font-weight: 700;
+        word-break: break-word;
+      }
+      .rd-card-status-wrap {
+        margin-top: 2px;
+      }
+      .rd-status-pill.inline {
+        padding: 3px 11px;
+        font-size: 11.5px;
+      }
+      .rd-card-muted-italic {
+        font-size: 12.5px;
+        color: #64748b;
+        font-style: italic;
+      }
+
+      /* Modal Footer: Decorative wave & buttons */
+      .rd-foot-wave {
+        position: absolute;
+        left: 0;
+        bottom: 0;
+        width: 105px;
+        height: 52px;
+        pointer-events: none;
+      }
+      .rd-foot-actions {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 12px;
+        width: 100%;
+        position: relative;
+        z-index: 2;
+      }
+      .btn-rd-delete {
+        background: #b91c1c;
+        color: #ffffff;
+        border: 0;
+        border-radius: 10px;
+        padding: 10px 20px;
+        font-family: inherit;
+        font-size: 13.5px;
+        font-weight: 600;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        transition: all 0.15s ease;
+        box-shadow: 0 2px 4px rgba(185, 28, 28, 0.2);
+      }
+      .btn-rd-delete:hover {
+        background: #991b1b;
+        transform: translateY(-1px);
+        box-shadow: 0 4px 8px rgba(185, 28, 28, 0.28);
+      }
+      .btn-rd-edit {
+        background: #12332b;
+        color: #ffffff;
+        border: 0;
+        border-radius: 10px;
+        padding: 10px 22px;
+        font-family: inherit;
+        font-size: 13.5px;
+        font-weight: 600;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        transition: all 0.15s ease;
+        box-shadow: 0 2px 6px rgba(18, 51, 43, 0.25);
+      }
+      .btn-rd-edit:hover {
+        background: #0d2720;
+        transform: translateY(-1px);
+        box-shadow: 0 4px 10px rgba(18, 51, 43, 0.35);
+      }
+
+      @media (max-width: 640px) {
+        .rd-cards-grid {
+          grid-template-columns: 1fr;
+        }
+        .rd-hero-docno {
+          font-size: 21px;
+        }
+        .rd-header-title {
+          font-size: 16px;
+        }
+        .rd-scales-logo {
+          width: 36px;
+          height: 36px;
+        }
+        .rd-foot-actions {
+          flex-direction: column-reverse;
+          gap: 8px;
+        }
+        .btn-rd-delete, .btn-rd-edit {
+          width: 100%;
+          justify-content: center;
+        }
+      }
 
       .del-text { font-size: 14.5px; color: #3f4954; line-height: 1.6; }
 
