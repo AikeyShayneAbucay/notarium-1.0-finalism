@@ -214,19 +214,64 @@ interface RecordForm {
       </section>
     </div>
 
-    <!-- add / edit -->
-    <ui-modal [open]="formOpen" [title]="form.id ? 'Edit Record' : 'New Notarization Record'" width="560px" (close)="closeForm()">
-      <div class="form-grid">
-        <div class="fg">
-          <label class="lbl">
-            Document No.<span class="lbl-req">*</span>
+    <!-- add / edit modal (visually consistent with Details modal) -->
+    <ui-modal [open]="formOpen" width="650px" (close)="closeForm()">
+      <ng-template #head>
+        <header class="rd-modal-header">
+          <!-- Top right gold decorative swoosh -->
+          <svg class="rd-header-swoosh" viewBox="0 0 200 90" fill="none">
+            <path d="M10 0 C70 45 130 75 200 45" stroke="#c9a544" stroke-width="1.8" opacity="0.65" />
+            <path d="M40 0 C95 32 150 52 200 15" stroke="#c9a544" stroke-width="1.2" opacity="0.4" />
+          </svg>
+
+          <div class="rd-header-left">
+            <!-- NOTARIX Scales of Justice Logo in Gold -->
+            <svg class="rd-scales-logo" viewBox="0 0 64 64" fill="none" stroke="#d5ae4f" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="32" cy="9" r="1.4" fill="#d5ae4f" stroke="none" />
+              <path d="M32 12v36" />
+              <path d="M12 18h40" />
+              <path d="M12 18l-7 11M12 18l7 11" />
+              <path d="M2.5 29a9.5 7.5 0 0 0 19 0" />
+              <path d="M52 18l-7 11M52 18l7 11" />
+              <path d="M42.5 29a9.5 7.5 0 0 0 19 0" />
+              <path d="M22 52h20" />
+              <path d="M25 48h14" />
+            </svg>
+
+            <div class="rd-header-divider"></div>
+
+            <div class="rd-header-titles">
+              <h2 class="rd-header-title">{{ form.id ? 'Edit Notarization Record' : 'New Notarization Record' }}</h2>
+              <p class="rd-header-sub">
+                {{ form.id ? 'Update the information of this notarization record.' : 'Enter document details to record a new notarization entry.' }}
+              </p>
+            </div>
+          </div>
+
+          <button type="button" class="rd-header-close" aria-label="Close" (click)="closeForm()">
+            <ui-icon name="close" size="18" />
+          </button>
+        </header>
+      </ng-template>
+
+      <!-- Form Cards Grid (2-column layout matching Details modal visual hierarchy) -->
+      <div class="form-cards-grid">
+        <!-- Field 1: Document Number -->
+        <div class="form-card">
+          <label class="form-card-label" for="fdoc">
+            <span class="lbl-left">
+              <ui-icon name="file" size="15" />
+              <span>Document Number</span>
+              <span class="lbl-req">*</span>
+            </span>
             @if (!form.id) {
               <span class="badge-auto-doc">Auto-Generated</span>
             }
           </label>
           <div class="doc-input-wrap">
             <input
-              class="field"
+              id="fdoc"
+              class="field form-card-input"
               name="fdoc"
               placeholder="e.g. 2026-0001"
               [ngModel]="form.documentNo"
@@ -251,9 +296,23 @@ interface RecordForm {
           }
         </div>
 
-        <div class="fg">
-          <label class="lbl">Document Type<span class="lbl-req">*</span></label>
-          <select class="field" name="ftype" [ngModel]="form.type" (ngModelChange)="form.type = $event" [class.invalid]="submitted && !form.type">
+        <!-- Field 2: Document Type -->
+        <div class="form-card">
+          <label class="form-card-label" for="ftype">
+            <span class="lbl-left">
+              <ui-icon name="list" size="15" />
+              <span>Document Type</span>
+              <span class="lbl-req">*</span>
+            </span>
+          </label>
+          <select
+            id="ftype"
+            class="field form-card-input"
+            name="ftype"
+            [ngModel]="form.type"
+            (ngModelChange)="form.type = $event"
+            [class.invalid]="submitted && !form.type"
+          >
             <option value="" disabled>Select document type…</option>
             @for (t of typeNames; track t) {
               <option [value]="t">{{ t }}</option>
@@ -261,10 +320,18 @@ interface RecordForm {
           </select>
         </div>
 
-        <div class="fg">
-          <label class="lbl">Client Name<span class="lbl-req">*</span></label>
+        <!-- Field 3: Client Name -->
+        <div class="form-card">
+          <label class="form-card-label" for="fclient">
+            <span class="lbl-left">
+              <ui-icon name="user" size="15" />
+              <span>Client Name</span>
+              <span class="lbl-req">*</span>
+            </span>
+          </label>
           <input
-            class="field"
+            id="fclient"
+            class="field form-card-input"
             name="fclient"
             placeholder="Full name of the client"
             [ngModel]="form.clientName"
@@ -273,10 +340,18 @@ interface RecordForm {
           />
         </div>
 
-        <div class="fg">
-          <label class="lbl">Date Notarized<span class="lbl-req">*</span></label>
+        <!-- Field 4: Date Notarized -->
+        <div class="form-card">
+          <label class="form-card-label" for="fdate">
+            <span class="lbl-left">
+              <ui-icon name="calendar" size="15" />
+              <span>Date Notarized</span>
+              <span class="lbl-req">*</span>
+            </span>
+          </label>
           <input
-            class="field"
+            id="fdate"
+            class="field form-card-input"
             type="date"
             name="fdate"
             [ngModel]="form.dateNotarized"
@@ -285,42 +360,77 @@ interface RecordForm {
           />
         </div>
 
-        <div class="fg-pair">
-          <div class="fg">
-            <label class="lbl">Status</label>
-            <select
-              class="field"
-              name="fstatus"
-              [ngModel]="form.status"
-              (ngModelChange)="form.status = $event; form.location = locationFor(form.status)"
-            >
-              @for (s of formStatuses; track s) {
-                <option [value]="s">{{ s }}</option>
-              }
-            </select>
-          </div>
-          <div class="fg">
-            <label class="lbl">Location</label>
-            <input class="field field-locked" name="floc" [value]="form.location" disabled [title]="'Assigned automatically: ' + form.status" />
-          </div>
+        <!-- Field 5: Status -->
+        <div class="form-card">
+          <label class="form-card-label" for="fstatus">
+            <span class="lbl-left">
+              <ui-icon name="check-circle" size="15" />
+              <span>Status</span>
+              <span class="lbl-req">*</span>
+            </span>
+          </label>
+          <select
+            id="fstatus"
+            class="field form-card-input"
+            name="fstatus"
+            [ngModel]="form.status"
+            (ngModelChange)="form.status = $event; form.location = locationFor(form.status)"
+          >
+            @for (s of formStatuses; track s) {
+              <option [value]="s">{{ s }}</option>
+            }
+          </select>
         </div>
 
-        @if (submitted && !formValid) {
-          <div class="form-error">Please fill in all required fields.</div>
-        }
-
-        
-@if (hasDuplicateDocumentNo) {
-  <div class="form-error">
-    Document number already exists. Please enter a different document number.
-  </div>
-}
-
+        <!-- Field 6: Location -->
+        <div class="form-card">
+          <label class="form-card-label" for="floc">
+            <span class="lbl-left">
+              <ui-icon name="landmark" size="15" />
+              <span>Location</span>
+            </span>
+            <span class="badge-locked-doc">Auto-assigned</span>
+          </label>
+          <input
+            id="floc"
+            class="field form-card-input field-locked"
+            name="floc"
+            [value]="form.location"
+            disabled
+            [title]="'Assigned automatically: ' + form.status"
+          />
+        </div>
       </div>
 
+      <!-- Errors -->
+      @if (submitted && !formValid) {
+        <div class="form-error">
+          <ui-icon name="close" size="14" /> Please fill in all required fields.
+        </div>
+      }
+
+      @if (hasDuplicateDocumentNo) {
+        <div class="form-error">
+          <ui-icon name="close" size="14" /> Document number already exists. Please enter a different document number.
+        </div>
+      }
+
       <ng-template #foot>
-        <button class="btn btn-light" type="button" (click)="closeForm()">Cancel</button>
-        <button class="btn btn-green" type="button" (click)="saveForm()">{{ form.id ? 'Save Changes' : 'Add Record' }}</button>
+        <!-- Bottom left green & gold corner wave accent matching Details modal -->
+        <svg class="rd-foot-wave" viewBox="0 0 120 56" fill="none">
+          <path d="M0 56 L0 18 Q45 8 75 34 T120 56 Z" fill="#12332b" />
+          <path d="M0 18 Q45 8 75 34 T120 56" stroke="#c9a544" stroke-width="1.8" />
+        </svg>
+
+        <div class="rd-foot-actions">
+          <button class="btn-form-cancel" type="button" (click)="closeForm()">
+            <span>Cancel</span>
+          </button>
+          <button class="btn-form-save" type="button" (click)="saveForm()">
+            <ui-icon name="check" size="15" />
+            <span>{{ form.id ? 'Save Changes' : 'Add Record' }}</span>
+          </button>
+        </div>
       </ng-template>
     </ui-modal>
 
@@ -870,6 +980,128 @@ interface RecordForm {
         padding: 9px 12px;
       }
 
+      /* ── Form Cards Grid (Consistent with Details Modal) ── */
+      .form-cards-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 13px;
+      }
+      .form-card {
+        background: #f8fafc;
+        border: 1px solid #eef2f6;
+        border-radius: 12px;
+        padding: 12px 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 7px;
+        transition: border-color 0.15s ease, background-color 0.15s ease;
+      }
+      .form-card:focus-within {
+        border-color: #cbd5e1;
+        background: #ffffff;
+      }
+      .form-card-label {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: 12px;
+        font-weight: 600;
+        color: #475569;
+        margin-bottom: 2px;
+      }
+      .form-card-label .lbl-left {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+      .form-card-label .lbl-left .app-icon {
+        color: #12332b;
+      }
+      .form-card-label .lbl-req {
+        color: var(--red);
+        margin-left: 2px;
+        font-weight: 700;
+      }
+      .badge-locked-doc {
+        font-size: 10.5px;
+        color: #64748b;
+        background: #e2e8f0;
+        padding: 1px 7px;
+        border-radius: 12px;
+        font-weight: 600;
+      }
+      .form-card-input {
+        width: 100%;
+        height: 40px;
+        border-radius: 8px;
+        border: 1px solid #d8e0e9;
+        background: #ffffff;
+        font-size: 13.5px;
+        color: #0f172a;
+        padding: 0 12px;
+        font-family: inherit;
+        transition: all 0.15s ease;
+        box-sizing: border-box;
+      }
+      select.form-card-input {
+        padding-right: 28px;
+      }
+      .form-card-input:focus {
+        border-color: #12332b;
+        outline: none;
+        box-shadow: 0 0 0 3px rgba(18, 51, 43, 0.12);
+      }
+      .form-card-input.invalid {
+        border-color: var(--red);
+        background: #fffafa;
+      }
+      .form-card-input.field-locked {
+        background: #f1f5f9;
+        color: #64748b;
+        cursor: not-allowed;
+      }
+      .btn-form-cancel {
+        background: #ffffff;
+        border: 1.5px solid #d1d5db;
+        color: #475569;
+        border-radius: 10px;
+        padding: 10px 22px;
+        font-family: inherit;
+        font-size: 13.5px;
+        font-weight: 600;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        transition: all 0.15s ease;
+      }
+      .btn-form-cancel:hover {
+        background: #f8fafc;
+        border-color: #9ca3af;
+        color: #1e293b;
+      }
+      .btn-form-save {
+        background: #12332b;
+        color: #ffffff;
+        border: 0;
+        border-radius: 10px;
+        padding: 10px 24px;
+        font-family: inherit;
+        font-size: 13.5px;
+        font-weight: 600;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        transition: all 0.15s ease;
+        box-shadow: 0 2px 6px rgba(18, 51, 43, 0.25);
+      }
+      .btn-form-save:hover {
+        background: #0d2720;
+        transform: translateY(-1px);
+        box-shadow: 0 4px 10px rgba(18, 51, 43, 0.35);
+      }
+
       /* ── Sample UI: Notarization Record Details Modal ── */
       .rd-modal-header {
         position: relative;
@@ -1032,7 +1264,7 @@ interface RecordForm {
       }
 
       /* 6 Info Cards Grid */
-      .rd-cards-grid {
+      .form-cards-grid, .rd-cards-grid {
         display: grid;
         grid-template-columns: 1fr 1fr;
         gap: 12px;
