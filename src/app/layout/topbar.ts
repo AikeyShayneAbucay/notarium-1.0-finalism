@@ -56,12 +56,23 @@ import { UiIcon } from '../shared/icon';
               </div>
 
               <div class="tb-notif-list">
-                @if (loadingNotifs) {
+                @if (notifs.staffLoading() && notifs.staffNotifications().length === 0) {
                   <div class="tb-notif-loading">
                     <span class="tb-notif-spinner"></span>
                     <span>Loading notifications…</span>
                   </div>
-                } @else if (notifications.length === 0) {
+                } @else if (notifs.staffError() && notifs.staffNotifications().length === 0) {
+                  <div class="tb-notif-empty">
+                    <div class="tb-notif-empty-icon is-error">
+                      <ui-icon name="close" size="26" />
+                    </div>
+                    <b>Unable to load notifications</b>
+                    <p>{{ notifs.staffError() }}</p>
+                    <button class="tb-btn-retry" type="button" (click)="notifs.loadStaffNotifications()">
+                      Retry
+                    </button>
+                  </div>
+                } @else if (notifs.staffNotifications().length === 0) {
                   <div class="tb-notif-empty">
                     <div class="tb-notif-empty-icon">
                       <ui-icon name="bell" size="26" />
@@ -70,7 +81,7 @@ import { UiIcon } from '../shared/icon';
                     <p>You're all caught up! New appointment requests and updates will appear here.</p>
                   </div>
                 } @else {
-                  @for (n of notifications; track n.id) {
+                  @for (n of notifs.staffNotifications(); track n.id) {
                     <div
                       class="tb-notif-item"
                       [class.unread]="!n.isRead"
@@ -317,6 +328,26 @@ import { UiIcon } from '../shared/icon';
         align-items: center;
         gap: 6px;
       }
+      .tb-notif-empty-icon.is-error {
+        background: #fef2f2;
+        color: #dc2626;
+        border-color: #fecaca;
+      }
+      .tb-btn-retry {
+        margin-top: 6px;
+        background: #12332b;
+        color: #ffffff;
+        border: 0;
+        padding: 6px 16px;
+        border-radius: 8px;
+        font-size: 12px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background 0.15s ease;
+      }
+      .tb-btn-retry:hover {
+        background: #0d2720;
+      }
       .tb-notif-empty-icon {
         width: 50px;
         height: 50px;
@@ -519,8 +550,6 @@ export class Topbar implements OnInit, OnDestroy {
   title = '';
   menu = false;
   notifOpen = false;
-  notifications: InAppNotification[] = [];
-  loadingNotifs = false;
 
   private unsubscribeRealtime?: () => void;
 
@@ -540,13 +569,11 @@ export class Topbar implements OnInit, OnDestroy {
     this.readTitle();
     this.router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe(() => this.readTitle());
 
-    // Initialize unread count and subscribe to Supabase Realtime updates
-    this.notifs.refreshStaffUnreadCount();
-    this.unsubscribeRealtime = this.notifs.subscribeToStaff(() => {
-      if (this.notifOpen) {
-        this.fetchNotifs();
-      }
-    });
+    // Preload notifications immediately in background on page load
+    this.notifs.loadStaffNotifications();
+
+    // Subscribe to Supabase Realtime updates
+    this.unsubscribeRealtime = this.notifs.subscribeToStaff();
   }
 
   ngOnDestroy(): void {
@@ -559,7 +586,8 @@ export class Topbar implements OnInit, OnDestroy {
     this.menu = false;
     this.notifOpen = !this.notifOpen;
     if (this.notifOpen) {
-      this.fetchNotifs();
+      // Quiet background refresh while already-cached notifications display instantly
+      this.notifs.loadStaffNotifications(true);
     }
   }
 
@@ -568,25 +596,13 @@ export class Topbar implements OnInit, OnDestroy {
     this.menu = !this.menu;
   }
 
-  async fetchNotifs(): Promise<void> {
-    this.loadingNotifs = true;
-    try {
-      const { items } = await this.notifs.listForStaff();
-      this.notifications = items;
-    } finally {
-      this.loadingNotifs = false;
-    }
-  }
-
   async markAllAsRead(): Promise<void> {
     await this.notifs.markAllStaffAsRead();
-    this.notifications = this.notifications.map((n) => ({ ...n, isRead: true }));
   }
 
   async onNotificationClick(n: InAppNotification): Promise<void> {
     if (!n.isRead) {
-      await this.notifs.markAsRead(n.id);
-      n.isRead = true;
+      this.notifs.markAsRead(n.id);
     }
     this.notifOpen = false;
     if (n.relatedAppointmentId) {

@@ -67,28 +67,47 @@ export class AuthService {
   }
 
   
+  private sessionReady = false;
+  private sessionPromise: Promise<string | null> | null = null;
+
   async ensureSupabaseSession(): Promise<string | null> {
-    if (!this.user) return null;
-    try {
-      const { data: { session } } = await this.sb.client.auth.getSession();
-      if (session?.user) {
-        if (!this.user.authUserId) {
-          this.user.authUserId = session.user.id;
-          this.store.write(USER_KEY, this.user);
+    const u = this.user;
+    if (!u) return null;
+    if (this.sessionReady && u.authUserId) {
+      return u.authUserId;
+    }
+    if (this.sessionPromise) {
+      return this.sessionPromise;
+    }
+
+    this.sessionPromise = (async () => {
+      try {
+        const { data: { session } } = await this.sb.client.auth.getSession();
+        if (session?.user) {
+          u.authUserId = session.user.id;
+          this.store.write(USER_KEY, u);
+          this.sessionReady = true;
+          return session.user.id;
         }
-        return session.user.id;
+
+        const { data, error } = await this.sb.client.auth.signInWithPassword({
+          email: u.email,
+          password: u.password,
+        });
+        if (!error && data.user) {
+          u.authUserId = data.user.id;
+          this.store.write(USER_KEY, u);
+          this.sessionReady = true;
+          return data.user.id;
+        }
+      } catch {
+      } finally {
+        this.sessionPromise = null;
       }
-      const { data, error } = await this.sb.client.auth.signInWithPassword({
-        email: this.user.email,
-        password: this.user.password,
-      });
-      if (!error && data.user) {
-        this.user.authUserId = data.user.id;
-        this.store.write(USER_KEY, this.user);
-        return data.user.id;
-      }
-    } catch {}
-    return this.user.authUserId || null;
+      return u.authUserId || null;
+    })();
+
+    return this.sessionPromise;
   }
 
   isAdmin(): boolean {
@@ -102,12 +121,16 @@ export class AuthService {
     if (!found) return false;
     this.user = found;
     this.store.write(USER_KEY, found);
+    this.sessionReady = false;
+    this.sessionPromise = null;
     this.ensureSupabaseSession();
     return true;
   }
 
   logout(): void {
     this.user = null;
+    this.sessionReady = false;
+    this.sessionPromise = null;
     localStorage.removeItem(USER_KEY);
     this.sb.client.auth.signOut().then(() => {}, () => {});
   }

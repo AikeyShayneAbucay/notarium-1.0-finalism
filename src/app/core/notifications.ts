@@ -94,20 +94,37 @@ export class NotificationsService {
   unreadCount = signal<number>(0);
   private staffAuth = inject(AuthService);
 
+  /** Pre-loaded notifications for instant display on first click */
+  staffNotifications = signal<InAppNotification[]>([]);
   /** Live unread count signal for Staff and Admin dashboard topbar */
   staffUnreadCount = signal<number>(0);
+  /** Loading state for notifications fetch */
+  staffLoading = signal<boolean>(false);
+  /** Error message if notifications request fails */
+  staffError = signal<string | null>(null);
 
+  private staffLoadedOnce = false;
+  private staffChannel: any = null;
   /** In-memory deduplication set to prevent burst duplicate dispatches */
   private recentDispatches = new Set<string>();
 
   /**
-   * Retrieves notifications for the currently logged-in Staff or Admin user.
+   * Preloads or refreshes notifications for Staff/Admin in the background.
+   * If silent is true, refreshes without flashing the loading indicator.
    */
-  async listForStaff(): Promise<{ items: InAppNotification[]; error: string | null }> {
+  async loadStaffNotifications(silent = false): Promise<void> {
+    if (!silent && !this.staffLoadedOnce && this.staffNotifications().length === 0) {
+      this.staffLoading.set(true);
+    }
+    this.staffError.set(null);
+
     try {
       await this.staffAuth.ensureSupabaseSession();
       const staffUser = this.staffAuth.user;
-      if (!staffUser) return { items: [], error: 'Staff session required.' };
+      if (!staffUser) {
+        this.staffError.set('Staff session required.');
+        return;
+      }
 
       let query = this.sb.client
         .from('notifications')
@@ -121,16 +138,33 @@ export class NotificationsService {
 
       const { data, error } = await query;
       if (error) {
-        return { items: [], error: error.message };
+        this.staffError.set(error.message);
+        return;
       }
 
       const items = (data || []).map((r) => fromRow(r as NotificationRow));
+      this.staffNotifications.set(items);
       const unread = items.filter((i) => !i.isRead).length;
       this.staffUnreadCount.set(unread);
-      return { items, error: null };
+      this.staffLoadedOnce = true;
     } catch (err: unknown) {
-      return { items: [], error: err instanceof Error ? err.message : 'Failed to fetch staff notifications.' };
+      this.staffError.set(err instanceof Error ? err.message : 'Failed to fetch notifications.');
+    } finally {
+      this.staffLoading.set(false);
     }
+  }
+
+  /**
+   * Retrieves notifications for the currently logged-in Staff or Admin user.
+   * Returns preloaded items immediately if already cached, and triggers background refresh.
+   */
+  async listForStaff(): Promise<{ items: InAppNotification[]; error: string | null }> {
+    if (!this.staffLoadedOnce) {
+      await this.loadStaffNotifications(false);
+    } else {
+      this.loadStaffNotifications(true); // background refresh
+    }
+    return { items: this.staffNotifications(), error: this.staffError() };
   }
 
   /**
@@ -160,17 +194,24 @@ export class NotificationsService {
 
   /**
    * Marks all notifications of the current staff member as read.
+   * Optimistically updates the UI in 0ms and persists to Supabase.
    */
   async markAllStaffAsRead(): Promise<string | null> {
+    const staffUser = this.staffAuth.user;
+    if (!staffUser || !staffUser.authUserId) return 'Not authenticated';
+
+    // Optimistic UI update: instantly mark all as read
+    this.staffNotifications.update((list) =>
+      list.map((item) => ({ ...item, isRead: true }))
+    );
+    this.staffUnreadCount.set(0);
+
     try {
       await this.staffAuth.ensureSupabaseSession();
-      const staffUser = this.staffAuth.user;
-      if (!staffUser || !staffUser.authUserId) return 'Not authenticated';
 
       // 1. Try helper RPC
       const { error: rpcErr } = await this.sb.client.rpc('mark_all_notifications_read');
       if (!rpcErr) {
-        this.staffUnreadCount.set(0);
         return null;
       }
 
@@ -182,7 +223,6 @@ export class NotificationsService {
         .eq('is_read', false);
 
       if (!error) {
-        this.staffUnreadCount.set(0);
         return null;
       }
       return error.message;
@@ -193,14 +233,20 @@ export class NotificationsService {
 
   /**
    * Subscribes to real-time notification changes for Staff/Admin dashboard.
-   * Automatically updates staffUnreadCount on any insert/update and triggers callback.
+   * When new notifications arrive, immediately prepends them to staffNotifications
+   * so they appear live in the dropdown without reopening it!
    */
-  subscribeToStaff(callback: () => void): () => void {
+  subscribeToStaff(callback?: () => void): () => void {
     const staffUser = this.staffAuth.user;
     if (!staffUser) return () => {};
 
-    // Initial unread count sync
-    this.refreshStaffUnreadCount();
+    // Remove existing channel to prevent duplicate subscriptions
+    if (this.staffChannel) {
+      try {
+        this.sb.client.removeChannel(this.staffChannel);
+      } catch {}
+      this.staffChannel = null;
+    }
 
     const authId = staffUser.authUserId;
     const channelId = 'staff-notifs-' + (authId ? authId.substring(0, 8) : 'general') + '-' + Math.random().toString(36).substring(2, 6);
@@ -209,20 +255,43 @@ export class NotificationsService {
       ? { event: '*', schema: 'public', table: 'notifications', filter: 'user_id=eq.' + authId }
       : { event: '*', schema: 'public', table: 'notifications' };
 
-    const channel = this.sb.client
+    this.staffChannel = this.sb.client
       .channel(channelId)
       .on(
         'postgres_changes',
         filterConfig as any,
-        () => {
-          this.refreshStaffUnreadCount();
-          callback();
+        (payload: any) => {
+          if (payload && payload.eventType === 'INSERT' && payload.new) {
+            const newNotif = fromRow(payload.new as NotificationRow);
+            this.staffNotifications.update((list) => {
+              if (list.some((item) => item.id === newNotif.id)) return list;
+              return [newNotif, ...list];
+            });
+            if (!newNotif.isRead) {
+              this.staffUnreadCount.update((c) => c + 1);
+            }
+          } else if (payload && payload.eventType === 'UPDATE' && payload.new) {
+            const updated = fromRow(payload.new as NotificationRow);
+            this.staffNotifications.update((list) =>
+              list.map((item) => (item.id === updated.id ? updated : item))
+            );
+            const unread = this.staffNotifications().filter((i) => !i.isRead).length;
+            this.staffUnreadCount.set(unread);
+          } else {
+            this.loadStaffNotifications(true);
+          }
+          callback?.();
         }
       )
       .subscribe();
 
     return () => {
-      this.sb.client.removeChannel(channel);
+      if (this.staffChannel) {
+        try {
+          this.sb.client.removeChannel(this.staffChannel);
+        } catch {}
+        this.staffChannel = null;
+      }
     };
   }
 
@@ -353,6 +422,14 @@ export class NotificationsService {
    * Marks a single notification as read.
    */
   async markAsRead(id: number): Promise<string | null> {
+    // Optimistic UI update: immediately mark item as read
+    this.staffNotifications.update((list) =>
+      list.map((item) => (item.id === id ? { ...item, isRead: true } : item))
+    );
+    const unread = this.staffNotifications().filter((i) => !i.isRead).length;
+    this.staffUnreadCount.set(unread);
+    this.unreadCount.update((c) => Math.max(0, c - 1));
+
     try {
       const { error } = await this.sb.client
         .from('notifications')
@@ -360,8 +437,6 @@ export class NotificationsService {
         .eq('id', id);
 
       if (!error) {
-        this.unreadCount.update((c) => Math.max(0, c - 1));
-        this.staffUnreadCount.update((c) => Math.max(0, c - 1));
         return null;
       }
       return error.message;
