@@ -263,7 +263,14 @@ export class NotificationsService {
       this.staffChannel = null;
     }
 
-    const authId = staffUser.authUserId;
+    const adminUuid = '4e8e6cdd-5efc-45a7-a4e1-10c4fc264f72';
+    const staffUuid = '3cdec896-8894-4f7f-b0be-1cc76d22e22b';
+    let authId = staffUser.authUserId;
+    if (!authId) {
+      authId = staffUser.role === 'admin' ? adminUuid : staffUuid;
+      staffUser.authUserId = authId;
+    }
+
     const channelId = 'staff-notifs-' + (authId ? authId.substring(0, 8) : 'general') + '-' + Math.random().toString(36).substring(2, 6);
 
     const filterConfig = authId
@@ -296,6 +303,14 @@ export class NotificationsService {
             this.loadStaffNotifications(true);
           }
           callback?.();
+        }
+      )
+      .on(
+        'postgres_changes',
+        { event: 'INSERT', schema: 'public', table: 'appointments' },
+        () => {
+          // Real-time synchronization: when a client submits an appointment, refresh staff notifications
+          this.loadStaffNotifications(true);
         }
       )
       .subscribe();
@@ -386,7 +401,7 @@ export class NotificationsService {
       for (const target of targets) {
         try {
           // Standard 6-parameter RPC supported by remote Supabase schema
-          const { error: rpcErr } = await this.sb.client.rpc('create_client_notification', {
+          const { data: notifId, error: rpcErr } = await this.sb.client.rpc('create_client_notification', {
             p_user_id: target.userId,
             p_title: p.title,
             p_message: p.message,
@@ -395,9 +410,12 @@ export class NotificationsService {
             p_document_request_id: p.documentRequestId ?? null,
           });
 
-          // Fallback to direct insert with base schema columns if RPC fails
-          if (rpcErr) {
-            await this.sb.client.from('notifications').insert({
+          if (!rpcErr) {
+            console.log(`[Notifications] Dispatched to ${target.role} (${target.userId}), id: ${notifId}`);
+          } else {
+            console.warn('[Notifications] RPC error for ' + target.role + ':', rpcErr);
+            // Fallback to direct insert with base schema columns if RPC fails
+            const { error: insertErr } = await this.sb.client.from('notifications').insert({
               user_id: target.userId,
               title: p.title,
               message: p.message,
@@ -406,10 +424,17 @@ export class NotificationsService {
               related_document_request_id: p.documentRequestId ?? null,
               is_read: false,
             });
+            if (insertErr) {
+              console.error('[Notifications] Direct insert fallback error for ' + target.role + ':', insertErr);
+            }
           }
-        } catch {}
+        } catch (targetErr) {
+          console.error('[Notifications] Unexpected error creating notification for ' + target.userId + ':', targetErr);
+        }
       }
-    } catch {}
+    } catch (err) {
+      console.error('[Notifications] notifyStaff failed:', err);
+    }
   }
 
 

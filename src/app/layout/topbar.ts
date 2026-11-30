@@ -587,11 +587,20 @@ export class Topbar implements OnInit, OnDestroy {
     this.readTitle();
     this.router.events.pipe(filter((e) => e instanceof NavigationEnd)).subscribe(() => this.readTitle());
 
-    // Preload notifications immediately in background on page load
+    // 1. Preload notifications immediately in background on page load
     this.notifs.loadStaffNotifications();
 
-    // Subscribe to Supabase Realtime updates
+    // 2. Initial subscription
     this.unsubscribeRealtime = this.notifs.subscribeToStaff();
+
+    // 3. Guarantee authenticated session and background sync
+    this.auth.ensureSupabaseSession().then(() => {
+      this.notifs.loadStaffNotifications(true);
+      if (this.unsubscribeRealtime) {
+        this.unsubscribeRealtime();
+      }
+      this.unsubscribeRealtime = this.notifs.subscribeToStaff();
+    });
   }
 
   ngOnDestroy(): void {

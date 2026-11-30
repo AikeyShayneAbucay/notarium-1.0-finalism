@@ -262,41 +262,53 @@ export class AppointmentsService {
       if (error) return { appointment: null, error: this.friendly(error.message) };
       const appt = fromRow(data as AppointmentRow);
 
-      // Automatic In-App Notification & Transactional Email
-      this.notifications.dispatchNotificationAndEmail({
-        eventType: 'appointment_submitted',
-        userId: appt.userId,
-        clientEmail: appt.clientEmail,
-        clientName: appt.clientName,
-        referenceNo: appt.referenceNo,
-        documentType: appt.documentType,
-        status: 'Pending',
-        appointmentDate: appt.appointmentDate,
-        appointmentTime: appt.appointmentTime,
-        uniqueEventKey: `apt_submitted_${appt.referenceNo}`,
-        notificationTitle: 'Appointment Submitted',
-        notificationMessage: `Your appointment request for ${appt.documentType} on ${appt.appointmentDate} at ${appt.appointmentTime} has been submitted (Ref: ${appt.referenceNo}).`,
-        appointmentId: appt.id,
-      }).catch(() => {});
-
-      // Persistent Real-Time Notification for BOTH Admin and Staff
-      this.notifications.notifyStaff({
-        title: 'New Appointment Request',
-        message: `A new appointment request has been submitted by ${appt.clientName}.`,
-        type: 'appointment_submitted',
-        appointmentId: appt.id,
-        targetRole: 'all_staff',
-        eventDetails: {
-          referenceNo: appt.referenceNo,
-          clientName: appt.clientName,
+      // 1. In-App Notification & Transactional Email for the client
+      try {
+        await this.notifications.dispatchNotificationAndEmail({
+          eventType: 'appointment_submitted',
+          userId: appt.userId,
           clientEmail: appt.clientEmail,
-          contactNumber: appt.contactNumber,
+          clientName: appt.clientName,
+          referenceNo: appt.referenceNo,
           documentType: appt.documentType,
+          status: 'Pending',
           appointmentDate: appt.appointmentDate,
           appointmentTime: appt.appointmentTime,
-          submittedAt: appt.createdAt,
-        },
-      }).catch(() => {});
+          uniqueEventKey: `apt_submitted_${appt.referenceNo}`,
+          notificationTitle: 'Appointment Submitted',
+          notificationMessage: `Your appointment request for ${appt.documentType} on ${appt.appointmentDate} at ${appt.appointmentTime} has been submitted (Ref: ${appt.referenceNo}).`,
+          appointmentId: appt.id,
+        });
+      } catch (e) {
+        console.warn('Client in-app/email notice dispatch error:', e);
+      }
+
+      // 2. Persistent Real-Time Notification for BOTH Admin and Staff
+      // Comprehensive message with client name, ref, document, date, time, contact (User Requirement #4)
+      const detailedMessage = `New appointment request from ${appt.clientName} (${appt.referenceNo}) for ${appt.documentType} on ${appt.appointmentDate} at ${appt.appointmentTime}. Contact: ${appt.contactNumber}.`;
+
+      try {
+        await this.notifications.notifyStaff({
+          title: 'New Appointment Request',
+          message: detailedMessage,
+          type: 'appointment_submitted',
+          appointmentId: appt.id,
+          targetRole: 'all_staff',
+          eventDetails: {
+            referenceNo: appt.referenceNo,
+            clientName: appt.clientName,
+            clientEmail: appt.clientEmail,
+            contactNumber: appt.contactNumber,
+            documentType: appt.documentType,
+            appointmentDate: appt.appointmentDate,
+            appointmentTime: appt.appointmentTime,
+            submittedAt: appt.createdAt,
+            status: 'Pending',
+          },
+        });
+      } catch (e) {
+        console.error('Staff/Admin notification dispatch error:', e);
+      }
 
       return { appointment: appt, error: null };
     } catch (err: unknown) {
