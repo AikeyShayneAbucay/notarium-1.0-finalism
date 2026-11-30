@@ -1,6 +1,7 @@
-import { Component, OnInit, OnDestroy, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, OnDestroy, HostListener, computed, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { AppointmentsService, Appointment, AppointmentStatus, APPOINTMENT_STATUSES } from '../../core/appointments';
+import { AuthService } from '../../core/auth';
 import { UiIcon } from '../../shared/icon';
 import { UiModal } from '../../shared/modal';
 
@@ -74,7 +75,7 @@ const STATUS_PILL: Record<AppointmentStatus, string> = {
 
       <!-- Table -->
       <section class="panel">
-        <div class="table-wrap">
+        <div class="table-wrap" (scroll)="closeDropdown()">
           <table class="table">
             <thead>
               <tr>
@@ -115,38 +116,18 @@ const STATUS_PILL: Record<AppointmentStatus, string> = {
                     </td>
                     <td><span class="status-pill" [class]="pill(a.status)">{{ a.status }}</span></td>
                     <td class="td-actions">
-                      <div class="apt-actions">
-                        <button class="icon-btn" type="button" title="View details" (click)="pickDetails(a)">
-                          <ui-icon name="eye" size="15" />
-                        </button>
-                        @if (a.status === 'Pending') {
-                          <button class="icon-btn apt-ok" type="button" title="Approve" (click)="approve(a)">
-                            <ui-icon name="check" size="15" />
-                          </button>
-                          <button class="icon-btn danger" type="button" title="Reject with remarks" (click)="pickReject(a)">
-                            <ui-icon name="x" size="15" />
-                          </button>
-                          <button class="icon-btn" type="button" title="Reschedule" (click)="pickReschedule(a)">
-                            <ui-icon name="calendar" size="15" />
-                          </button>
-                        } @else if (a.status === 'Approved') {
-                          <button class="icon-btn apt-ok" type="button" title="Mark Completed" (click)="pickComplete(a)">
-                            <ui-icon name="check-circle" size="15" />
-                          </button>
-                          <button class="icon-btn" type="button" title="Reschedule" (click)="pickReschedule(a)">
-                            <ui-icon name="calendar" size="15" />
-                          </button>
-                        } @else if (a.status === 'Rescheduled') {
-                          <button class="icon-btn apt-ok" type="button" title="Approve new schedule" (click)="approve(a)">
-                            <ui-icon name="check" size="15" />
-                          </button>
-                        }
-                        @if (a.status === 'Pending' || a.status === 'Approved' || a.status === 'Rescheduled') {
-                          <button class="icon-btn danger" type="button" title="Mark Cancelled" (click)="pickCancel(a)">
-                            <ui-icon name="calendar-x" size="15" />
-                          </button>
-                        }
-                      </div>
+                      <button
+                        class="btn-actions-trigger"
+                        type="button"
+                        [class.active]="activeDropdownId() === a.id"
+                        (click)="toggleDropdown(a, $event)"
+                        [attr.aria-expanded]="activeDropdownId() === a.id"
+                        aria-haspopup="true"
+                        title="Appointment actions"
+                      >
+                        <span>Actions</span>
+                        <ui-icon name="chev-down" size="14" [class.rotated]="activeDropdownId() === a.id" />
+                      </button>
                     </td>
                   </tr>
                 }
@@ -158,6 +139,70 @@ const STATUS_PILL: Record<AppointmentStatus, string> = {
           <span>{{ filtered().length }} of {{ rows().length }} appointment(s)</span>
         </div>
       </section>
+
+      <!-- Actions Dropdown Menu (Fixed positioned, immune to table clipping) -->
+      @if (activeDropdownApt(); as a) {
+        <div
+          class="apt-actions-dropdown"
+          [class.upwards]="dropdownCoords().openUpwards"
+          [style.top.px]="dropdownCoords().top"
+          [style.right.px]="dropdownCoords().right"
+          role="menu"
+          aria-label="Appointment Actions"
+        >
+          <!-- 1. View Details (Eye icon, Neutral styling) -->
+          <button class="dropdown-item item-neutral" type="button" role="menuitem" (click)="onAction('details', a)">
+            <ui-icon name="eye" size="15" />
+            <span>View Details</span>
+          </button>
+
+          <!-- Divider before action operations if any are available -->
+          @if (canApprove(a) || canComplete(a) || canReject(a) || canReschedule(a)) {
+            <div class="dropdown-divider"></div>
+          }
+
+          <!-- 2. Approve Appointment (Check icon, Green styling) -->
+          @if (canApprove(a)) {
+            <button class="dropdown-item item-approve" type="button" role="menuitem" (click)="onAction('approve', a)">
+              <ui-icon name="check" size="15" />
+              <span>Approve Appointment</span>
+            </button>
+          }
+
+          <!-- Complete Appointment (Check-circle icon, Green styling for Approved status) -->
+          @if (canComplete(a)) {
+            <button class="dropdown-item item-approve" type="button" role="menuitem" (click)="onAction('complete', a)">
+              <ui-icon name="check-circle" size="15" />
+              <span>Complete Appointment</span>
+            </button>
+          }
+
+          <!-- 3. Reject Appointment (X icon, Red styling) -->
+          @if (canReject(a)) {
+            <button class="dropdown-item item-reject" type="button" role="menuitem" (click)="onAction('reject', a)">
+              <ui-icon name="x" size="15" />
+              <span>Reject Appointment</span>
+            </button>
+          }
+
+          <!-- 4. Reschedule Appointment (Calendar icon, Neutral styling) -->
+          @if (canReschedule(a)) {
+            <button class="dropdown-item item-neutral" type="button" role="menuitem" (click)="onAction('reschedule', a)">
+              <ui-icon name="calendar" size="15" />
+              <span>Reschedule Appointment</span>
+            </button>
+          }
+
+          <!-- 5. Cancel Appointment (Calendar-X icon, Red styling) -->
+          @if (canCancel(a)) {
+            <div class="dropdown-divider"></div>
+            <button class="dropdown-item item-cancel" type="button" role="menuitem" (click)="onAction('cancel', a)">
+              <ui-icon name="calendar-x" size="15" />
+              <span>Cancel Appointment</span>
+            </button>
+          }
+        </div>
+      }
     </div>
 
     <!-- Details modal -->
@@ -382,10 +427,178 @@ const STATUS_PILL: Record<AppointmentStatus, string> = {
       }
 
       .apt-sub { color: var(--muted); font-size: 12px; margin-top: 1px; }
-      .apt-actions { display: inline-flex; gap: 6px; justify-content: center; }
-      .apt-actions .icon-btn { width: 30px; height: 30px; }
-      .apt-actions .icon-btn.apt-ok { color: var(--green-700); }
-      .apt-actions .icon-btn.apt-ok:hover { color: var(--green-800); background: var(--green-surface); border-color: var(--green-border); }
+      .th-actions { width: 125px; text-align: center; }
+      .td-actions { text-align: center; }
+
+      .btn-actions-trigger {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+        background: #ffffff;
+        border: 1px solid var(--border);
+        border-radius: var(--radius-sm);
+        padding: 6px 14px;
+        font-family: inherit;
+        font-size: 12.5px;
+        font-weight: 600;
+        color: var(--ink);
+        cursor: pointer;
+        transition: all 0.15s ease;
+        white-space: nowrap;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+      }
+      .btn-actions-trigger:hover {
+        background: #f8fafc;
+        border-color: var(--border-strong);
+        color: var(--navy);
+        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.06);
+      }
+      .btn-actions-trigger.active {
+        background: #f1f5f9;
+        border-color: var(--green-900);
+        color: var(--green-900);
+        box-shadow: 0 0 0 2px rgba(23, 72, 58, 0.12);
+      }
+      .btn-actions-trigger .app-icon {
+        color: var(--muted);
+        transition: transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), color 0.15s ease;
+      }
+      .btn-actions-trigger:hover .app-icon,
+      .btn-actions-trigger.active .app-icon {
+        color: var(--green-900);
+      }
+      .btn-actions-trigger .app-icon.rotated {
+        transform: rotate(180deg);
+      }
+
+      /* Actions Dropdown Menu (Fixed positioned, immune to table clipping) */
+      .apt-actions-dropdown {
+        position: fixed;
+        z-index: 1000;
+        width: 215px;
+        background: #ffffff;
+        border: 1px solid #e2e8f0;
+        border-radius: 8px;
+        box-shadow: 0 10px 25px -5px rgba(15, 23, 42, 0.14), 0 8px 10px -6px rgba(15, 23, 42, 0.08);
+        padding: 5px;
+        display: flex;
+        flex-direction: column;
+        animation: apt-dropdown-fade 0.12s cubic-bezier(0.16, 1, 0.3, 1);
+      }
+      .apt-actions-dropdown.upwards {
+        transform: translateY(-100%);
+      }
+      @keyframes apt-dropdown-fade {
+        from {
+          opacity: 0;
+          transform: translateY(-3px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+      .apt-actions-dropdown.upwards {
+        animation: apt-dropdown-fade-up 0.12s cubic-bezier(0.16, 1, 0.3, 1);
+      }
+      @keyframes apt-dropdown-fade-up {
+        from {
+          opacity: 0;
+          transform: translateY(calc(-100% + 3px));
+        }
+        to {
+          opacity: 1;
+          transform: translateY(-100%);
+        }
+      }
+
+      .dropdown-item {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        width: 100%;
+        padding: 8px 12px;
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 500;
+        text-align: left;
+        border: 0;
+        background: transparent;
+        border-radius: 6px;
+        cursor: pointer;
+        transition: background 0.15s ease, color 0.15s ease;
+      }
+
+      /* Neutral: View Details & Reschedule */
+      .dropdown-item.item-neutral {
+        color: #334155;
+      }
+      .dropdown-item.item-neutral .app-icon {
+        color: #64748b;
+        transition: color 0.15s ease;
+      }
+      .dropdown-item.item-neutral:hover {
+        background: #f8fafc;
+        color: #0f172a;
+      }
+      .dropdown-item.item-neutral:hover .app-icon {
+        color: #0f172a;
+      }
+
+      /* Green: Approve Appointment & Complete Appointment */
+      .dropdown-item.item-approve {
+        color: #065f46;
+      }
+      .dropdown-item.item-approve .app-icon {
+        color: #059669;
+        transition: color 0.15s ease;
+      }
+      .dropdown-item.item-approve:hover {
+        background: #ecfdf5;
+        color: #047857;
+      }
+      .dropdown-item.item-approve:hover .app-icon {
+        color: #047857;
+      }
+
+      /* Red: Reject Appointment */
+      .dropdown-item.item-reject {
+        color: #991b1b;
+      }
+      .dropdown-item.item-reject .app-icon {
+        color: #dc2626;
+        transition: color 0.15s ease;
+      }
+      .dropdown-item.item-reject:hover {
+        background: #fef2f2;
+        color: #b91c1c;
+      }
+      .dropdown-item.item-reject:hover .app-icon {
+        color: #b91c1c;
+      }
+
+      /* Red: Cancel Appointment */
+      .dropdown-item.item-cancel {
+        color: #991b1b;
+      }
+      .dropdown-item.item-cancel .app-icon {
+        color: #dc2626;
+        transition: color 0.15s ease;
+      }
+      .dropdown-item.item-cancel:hover {
+        background: #fef2f2;
+        color: #b91c1c;
+      }
+      .dropdown-item.item-cancel:hover .app-icon {
+        color: #b91c1c;
+      }
+
+      .dropdown-divider {
+        height: 1px;
+        background: #f1f5f9;
+        margin: 4px 6px;
+      }
 
       /* appointment status pills */
       .status-pill.apt-pending   { background: var(--status-pending-bg); color: var(--status-pending-text); border: 1px solid var(--status-pending-border); }
@@ -453,6 +666,104 @@ const STATUS_PILL: Record<AppointmentStatus, string> = {
   ],
 })
 export class AppointmentsPage implements OnInit {
+  auth = inject(AuthService);
+
+  // Actions dropdown state
+  activeDropdownId = signal<number | null>(null);
+  activeDropdownApt = signal<Appointment | null>(null);
+  dropdownCoords = signal<{ top: number; right: number; openUpwards: boolean }>({ top: 0, right: 0, openUpwards: false });
+
+  toggleDropdown(a: Appointment, event: MouseEvent): void {
+    event.stopPropagation();
+    if (this.activeDropdownId() === a.id) {
+      this.closeDropdown();
+      return;
+    }
+
+    const trigger = (event.currentTarget as HTMLElement).getBoundingClientRect();
+    const estimatedMenuHeight = 230;
+    const spaceBelow = window.innerHeight - trigger.bottom;
+    const openUpwards = spaceBelow < estimatedMenuHeight && trigger.top > estimatedMenuHeight;
+
+    const top = openUpwards ? (trigger.top - 6) : (trigger.bottom + 6);
+    let right = window.innerWidth - trigger.right;
+    if (right < 8) right = 8;
+
+    this.dropdownCoords.set({ top, right, openUpwards });
+    this.activeDropdownApt.set(a);
+    this.activeDropdownId.set(a.id);
+  }
+
+  closeDropdown(): void {
+    this.activeDropdownId.set(null);
+    this.activeDropdownApt.set(null);
+  }
+
+  onAction(type: 'details' | 'approve' | 'complete' | 'reject' | 'reschedule' | 'cancel', a: Appointment): void {
+    this.closeDropdown();
+    switch (type) {
+      case 'details':
+        this.pickDetails(a);
+        break;
+      case 'approve':
+        this.approve(a);
+        break;
+      case 'complete':
+        this.pickComplete(a);
+        break;
+      case 'reject':
+        this.pickReject(a);
+        break;
+      case 'reschedule':
+        this.pickReschedule(a);
+        break;
+      case 'cancel':
+        this.pickCancel(a);
+        break;
+    }
+  }
+
+  canApprove(a: Appointment): boolean {
+    return a.status === 'Pending' || a.status === 'Rescheduled';
+  }
+
+  canComplete(a: Appointment): boolean {
+    return a.status === 'Approved';
+  }
+
+  canReject(a: Appointment): boolean {
+    return a.status === 'Pending';
+  }
+
+  canReschedule(a: Appointment): boolean {
+    return a.status === 'Pending' || a.status === 'Approved';
+  }
+
+  canCancel(a: Appointment): boolean {
+    return a.status === 'Pending' || a.status === 'Approved' || a.status === 'Rescheduled';
+  }
+
+  @HostListener('document:click', ['$event'])
+  onDocClick(e: MouseEvent): void {
+    const target = e.target as HTMLElement | null;
+    if (target?.closest('.apt-actions-dropdown') || target?.closest('.btn-actions-trigger')) {
+      return;
+    }
+    this.closeDropdown();
+  }
+
+  @HostListener('document:keydown.escape')
+  onDocEscape(): void {
+    this.closeDropdown();
+  }
+
+  @HostListener('window:scroll')
+  @HostListener('window:resize')
+  onViewportChange(): void {
+    if (this.activeDropdownId() !== null) {
+      this.closeDropdown();
+    }
+  }
   private api = inject(AppointmentsService);
 
   rows = signal<Appointment[]>([]);
