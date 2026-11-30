@@ -194,124 +194,324 @@ const STATUS_PILL: Record<AppointmentStatus, string> = {
             </button>
           }
 
-          <!-- 5. Cancel Appointment (Calendar-X icon, Red styling) -->
-          @if (canCancel(a)) {
-            <div class="dropdown-divider"></div>
-            <button class="dropdown-item item-cancel" type="button" role="menuitem" (click)="onAction('cancel', a)">
-              <ui-icon name="calendar-x" size="15" />
-              <span>Cancel Appointment</span>
-            </button>
-          }
         </div>
       }
     </div>
 
-    <!-- Details modal -->
-    <ui-modal [open]="detailPick !== null" title="Appointment Details" width="560px" (close)="detailPick = null">
-      @if (detailPick; as a) {
-        <dl class="apt-detail">
-          <div><dt>Reference No.</dt><dd class="doc-no">{{ a.referenceNo }}</dd></div>
-          <div><dt>Status</dt><dd><span class="status-pill" [class]="pill(a.status)">{{ a.status }}</span></dd></div>
-          <div><dt>Client Name</dt><dd>{{ a.clientName }}</dd></div>
-          <div><dt>Gmail</dt><dd>{{ a.clientEmail }}</dd></div>
-          <div><dt>Contact Number</dt><dd>{{ a.contactNumber }}</dd></div>
-          <div><dt>Document Type</dt><dd>{{ a.documentType }}</dd></div>
-          <div><dt>Date</dt><dd>{{ fmtDate(a.appointmentDate) }}</dd></div>
-          <div><dt>Time</dt><dd>{{ fmtTime(a.appointmentTime) }}</dd></div>
-          @if (a.purpose) {
-            <div class="apt-wide"><dt>Purpose</dt><dd>{{ a.purpose }}</dd></div>
-          }
-          @if (a.remarks) {
-            <div class="apt-wide"><dt>Remarks</dt><dd>{{ a.remarks }}</dd></div>
-          }
-          <div><dt>Requested On</dt><dd>{{ fmtDateTime(a.createdAt) }}</dd></div>
-          <div><dt>Last Update</dt><dd>{{ fmtDateTime(a.updatedAt) }}</dd></div>
-        </dl>
-        <p class="apt-hint">Approved appointments do not create a notarization record. Records are created in Notarization Records only after the document is notarized.</p>
-      }
-      <ng-template #foot>
-        <button class="btn btn-light" type="button" (click)="detailPick = null">Close</button>
-      </ng-template>
-    </ui-modal>
-
-    <!-- Reject modal -->
-    <ui-modal [open]="rejectPick !== null" title="Reject Appointment" width="480px" (close)="rejectPick = null">
-      @if (rejectPick; as a) {
-        <p class="apt-modal-text">
-          Reject appointment <b class="doc-no">{{ a.referenceNo }}</b> from
-          {{ a.clientName }}? The client will see your remarks in their portal.
-        </p>
-        <label class="lbl" style="margin-top:14px">Remarks <span class="lbl-req">*</span></label>
-        <textarea class="field" name="rejectRemarks" rows="3" maxlength="300"
-          [(ngModel)]="rejectRemarks" placeholder="Explain why this appointment is rejected"></textarea>
-        @if (actionError()) {
-          <div class="apt-error" style="margin-top:12px"><ui-icon name="close" size="14" /> {{ actionError() }}</div>
-        }
-      }
-      <ng-template #foot>
-        <button class="btn btn-light" type="button" (click)="rejectPick = null">Back</button>
-        <button class="btn btn-red" type="button" [disabled]="acting" (click)="confirmReject()">
-          @if (acting) { Rejecting… } @else { Reject Appointment }
-        </button>
-      </ng-template>
-    </ui-modal>
-
-    <!-- Reschedule modal -->
-    <ui-modal [open]="reschedPick !== null" title="Reschedule Appointment" width="480px" (close)="reschedPick = null">
-      @if (reschedPick; as a) {
-        <p class="apt-modal-text">
-          Move <b class="doc-no">{{ a.referenceNo }}</b> ({{ a.clientName }}) to a new schedule.
-        </p>
-        <div class="apt-resched-grid">
-          <div>
-            <label class="lbl">New Date <span class="lbl-req">*</span></label>
-            <input class="field" type="date" name="reschedDate" [(ngModel)]="reschedDate" [min]="minDate" />
+    <!-- Details modal — NOTARIX branded design matching Records Details -->
+    <ui-modal [open]="detailPick !== null" width="650px" footClass="apt-rd-modal-foot" (close)="detailPick = null">
+      <ng-template #head>
+        <header class="apt-rd-header">
+          <svg class="apt-rd-header-swoosh" viewBox="0 0 200 90" fill="none">
+            <path d="M10 0 C70 45 130 75 200 45" stroke="#c9a544" stroke-width="1.8" opacity="0.65" />
+            <path d="M40 0 C95 32 150 52 200 15" stroke="#c9a544" stroke-width="1.2" opacity="0.4" />
+          </svg>
+          <div class="apt-rd-header-left">
+            <svg class="apt-rd-scales-logo" viewBox="0 0 64 64" fill="none" stroke="#d5ae4f" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="32" cy="9" r="1.4" fill="#d5ae4f" stroke="none" />
+              <path d="M32 12v36" /><path d="M12 18h40" />
+              <path d="M12 18l-7 11M12 18l7 11" /><path d="M2.5 29a9.5 7.5 0 0 0 19 0" />
+              <path d="M52 18l-7 11M52 18l7 11" /><path d="M42.5 29a9.5 7.5 0 0 0 19 0" />
+              <path d="M22 52h20" /><path d="M25 48h14" />
+            </svg>
+            <div class="apt-rd-header-divider"></div>
+            <div class="apt-rd-header-titles">
+              <h2 class="apt-rd-header-title">Appointment Details</h2>
+              <p class="apt-rd-header-sub">View complete information about this appointment.</p>
+            </div>
           </div>
-          <div>
-            <label class="lbl">New Time <span class="lbl-req">*</span></label>
-            <select class="field" name="reschedTime" [(ngModel)]="reschedTime">
-              <option value="" disabled>Select time…</option>
-              @for (s of slots; track s.value) {
-                <option [value]="s.value">{{ s.label }}</option>
-              }
-            </select>
+          <button type="button" class="apt-rd-header-close" aria-label="Close" (click)="detailPick = null">
+            <ui-icon name="close" size="18" />
+          </button>
+        </header>
+      </ng-template>
+
+      @if (detailPick; as a) {
+        <!-- Hero section: Reference No + Status badge -->
+        <div class="apt-rd-hero">
+          <div class="apt-doc-badge-wrap">
+            <span class="apt-sparkle sp-1">✦</span>
+            <span class="apt-sparkle sp-2">✦</span>
+            <span class="apt-sparkle sp-3">✦</span>
+            <div class="apt-doc-badge-circle">
+              <svg viewBox="0 0 64 64" fill="none" class="apt-doc-badge-art">
+                <rect x="8" y="14" width="48" height="42" rx="6" fill="#ffffff" stroke="#17483a" stroke-width="2.6"/>
+                <path d="M8 26h48" stroke="#17483a" stroke-width="2.4"/>
+                <rect x="20" y="10" width="5" height="10" rx="2.5" fill="#17483a"/>
+                <rect x="39" y="10" width="5" height="10" rx="2.5" fill="#17483a"/>
+                <circle cx="22" cy="38" r="3.5" fill="#17483a"/>
+                <circle cx="32" cy="38" r="3.5" fill="#c9a544"/>
+                <circle cx="42" cy="38" r="3.5" fill="#17483a"/>
+              </svg>
+            </div>
+          </div>
+          <div class="apt-rd-hero-info">
+            <div class="apt-rd-hero-top">
+              <span class="apt-rd-hero-refno">{{ a.referenceNo }}</span>
+              <span class="apt-rd-status-pill" [class]="aptStatusClass(a.status)">
+                <ui-icon [name]="aptStatusIcon(a.status)" size="13" />
+                {{ a.status }}
+              </span>
+            </div>
+            <div class="apt-rd-hero-type">{{ a.documentType }}</div>
           </div>
         </div>
-        <label class="lbl" style="margin-top:12px">Remarks</label>
-        <textarea class="field" name="reschedRemarks" rows="2" maxlength="300"
-          [(ngModel)]="reschedRemarks" placeholder="Optional note for the client about the new schedule"></textarea>
-        @if (actionError()) {
-          <div class="apt-error" style="margin-top:12px"><ui-icon name="close" size="14" /> {{ actionError() }}</div>
-        }
+
+        <!-- Info Cards Grid -->
+        <div class="apt-rd-cards-grid">
+          <div class="apt-rd-card">
+            <div class="apt-rd-card-icon"><ui-icon name="user" size="19" /></div>
+            <div class="apt-rd-card-content">
+              <span class="apt-rd-card-label">Client Name</span>
+              <strong class="apt-rd-card-value">{{ a.clientName }}</strong>
+            </div>
+          </div>
+          <div class="apt-rd-card">
+            <div class="apt-rd-card-icon"><ui-icon name="mail" size="19" /></div>
+            <div class="apt-rd-card-content">
+              <span class="apt-rd-card-label">Gmail</span>
+              <strong class="apt-rd-card-value">{{ a.clientEmail }}</strong>
+            </div>
+          </div>
+          <div class="apt-rd-card">
+            <div class="apt-rd-card-icon"><ui-icon name="phone" size="19" /></div>
+            <div class="apt-rd-card-content">
+              <span class="apt-rd-card-label">Contact Number</span>
+              <strong class="apt-rd-card-value">{{ a.contactNumber }}</strong>
+            </div>
+          </div>
+          <div class="apt-rd-card">
+            <div class="apt-rd-card-icon"><ui-icon name="file" size="19" /></div>
+            <div class="apt-rd-card-content">
+              <span class="apt-rd-card-label">Document Type</span>
+              <strong class="apt-rd-card-value">{{ a.documentType }}</strong>
+            </div>
+          </div>
+          <div class="apt-rd-card">
+            <div class="apt-rd-card-icon"><ui-icon name="calendar" size="19" /></div>
+            <div class="apt-rd-card-content">
+              <span class="apt-rd-card-label">Appointment Date</span>
+              <strong class="apt-rd-card-value">{{ fmtDate(a.appointmentDate) }}</strong>
+            </div>
+          </div>
+          <div class="apt-rd-card">
+            <div class="apt-rd-card-icon"><ui-icon name="clock" size="19" /></div>
+            <div class="apt-rd-card-content">
+              <span class="apt-rd-card-label">Appointment Time</span>
+              <strong class="apt-rd-card-value">{{ fmtTime(a.appointmentTime) }}</strong>
+            </div>
+          </div>
+          <div class="apt-rd-card">
+            <div class="apt-rd-card-icon"><ui-icon name="info" size="19" /></div>
+            <div class="apt-rd-card-content">
+              <span class="apt-rd-card-label">Requested On</span>
+              <strong class="apt-rd-card-value">{{ fmtDateTime(a.createdAt) }}</strong>
+            </div>
+          </div>
+          <div class="apt-rd-card">
+            <div class="apt-rd-card-icon"><ui-icon name="edit" size="19" /></div>
+            <div class="apt-rd-card-content">
+              <span class="apt-rd-card-label">Last Update</span>
+              <strong class="apt-rd-card-value">{{ fmtDateTime(a.updatedAt) }}</strong>
+            </div>
+          </div>
+          @if (a.purpose) {
+            <div class="apt-rd-card apt-rd-card-wide">
+              <div class="apt-rd-card-icon"><ui-icon name="file" size="19" /></div>
+              <div class="apt-rd-card-content">
+                <span class="apt-rd-card-label">Purpose</span>
+                <strong class="apt-rd-card-value">{{ a.purpose }}</strong>
+              </div>
+            </div>
+          }
+          @if (a.remarks) {
+            <div class="apt-rd-card apt-rd-card-wide">
+              <div class="apt-rd-card-icon"><ui-icon name="info" size="19" /></div>
+              <div class="apt-rd-card-content">
+                <span class="apt-rd-card-label">Remarks</span>
+                <strong class="apt-rd-card-value">{{ a.remarks }}</strong>
+              </div>
+            </div>
+          }
+        </div>
+        <p class="apt-hint" style="margin-top:16px">Approved appointments do not create a notarization record. Records are created in Notarization Records only after the document is notarized.</p>
       }
+
       <ng-template #foot>
-        <button class="btn btn-light" type="button" (click)="reschedPick = null">Back</button>
-        <button class="btn btn-navy" type="button" [disabled]="acting" (click)="confirmReschedule()">
-          @if (acting) { Rescheduling… } @else { Reschedule }
-        </button>
+        <svg class="apt-rd-foot-wave" viewBox="0 0 120 56" fill="none">
+          <path d="M0 56 L0 18 Q45 8 75 34 T120 56 Z" fill="#12332b" />
+          <path d="M0 18 Q45 8 75 34 T120 56" stroke="#c9a544" stroke-width="1.8" />
+        </svg>
+        <div class="apt-rd-foot-actions">
+          <!-- X icon in header is the only close control -->
+        </div>
       </ng-template>
     </ui-modal>
 
-    <!-- Cancel modal -->
-    <ui-modal [open]="cancelPick !== null" title="Cancel Appointment" width="460px" (close)="cancelPick = null">
-      @if (cancelPick; as a) {
-        <p class="apt-modal-text">
-          Mark <b class="doc-no">{{ a.referenceNo }}</b> ({{ a.clientName }}) as Cancelled?
-        </p>
-        <label class="lbl" style="margin-top:14px">Remarks</label>
-        <textarea class="field" name="cancelRemarks" rows="2" maxlength="300"
-          [(ngModel)]="cancelRemarks" placeholder="Optional remarks for the client"></textarea>
+    <!-- Reject modal — NOTARIX branded design -->
+    <ui-modal [open]="rejectPick !== null" width="560px" footClass="apt-rd-modal-foot" (close)="rejectPick = null">
+      <ng-template #head>
+        <header class="apt-rd-header">
+          <svg class="apt-rd-header-swoosh" viewBox="0 0 200 90" fill="none">
+            <path d="M10 0 C70 45 130 75 200 45" stroke="#c9a544" stroke-width="1.8" opacity="0.65" />
+            <path d="M40 0 C95 32 150 52 200 15" stroke="#c9a544" stroke-width="1.2" opacity="0.4" />
+          </svg>
+          <div class="apt-rd-header-left">
+            <svg class="apt-rd-scales-logo" viewBox="0 0 64 64" fill="none" stroke="#d5ae4f" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="32" cy="9" r="1.4" fill="#d5ae4f" stroke="none" />
+              <path d="M32 12v36" /><path d="M12 18h40" />
+              <path d="M12 18l-7 11M12 18l7 11" /><path d="M2.5 29a9.5 7.5 0 0 0 19 0" />
+              <path d="M52 18l-7 11M52 18l7 11" /><path d="M42.5 29a9.5 7.5 0 0 0 19 0" />
+              <path d="M22 52h20" /><path d="M25 48h14" />
+            </svg>
+            <div class="apt-rd-header-divider"></div>
+            <div class="apt-rd-header-titles">
+              <h2 class="apt-rd-header-title">Reject Appointment</h2>
+              <p class="apt-rd-header-sub">Provide a reason for rejecting this appointment.</p>
+            </div>
+          </div>
+          <button type="button" class="apt-rd-header-close" aria-label="Close" (click)="rejectPick = null">
+            <ui-icon name="close" size="18" />
+          </button>
+        </header>
+      </ng-template>
+
+      @if (rejectPick; as a) {
+        <div class="apt-action-summary-card apt-action-card-danger">
+          <div class="apt-action-card-icon">
+            <ui-icon name="x" size="20" />
+          </div>
+          <div class="apt-action-card-body">
+            <div class="apt-action-card-ref">{{ a.referenceNo }}</div>
+            <div class="apt-action-card-client">{{ a.clientName }} · {{ a.documentType }}</div>
+            <div class="apt-action-card-date">{{ fmtDate(a.appointmentDate) }} at {{ fmtTime(a.appointmentTime) }}</div>
+          </div>
+          <span class="status-pill" [class]="pill(a.status)">{{ a.status }}</span>
+        </div>
+        <div class="apt-action-divider"></div>
+        <div class="apt-action-form-section">
+          <label class="apt-action-label">
+            <ui-icon name="info" size="14" />
+            Rejection Reason <span class="lbl-req">*</span>
+          </label>
+          <textarea class="apt-action-textarea" name="rejectRemarks" rows="4" maxlength="300"
+            [(ngModel)]="rejectRemarks"
+            placeholder="Explain why this appointment is being rejected. The client will see this message in their portal."></textarea>
+          <div class="apt-action-hint">The client will be notified with your reason. Required field.</div>
+        </div>
         @if (actionError()) {
-          <div class="apt-error" style="margin-top:12px"><ui-icon name="close" size="14" /> {{ actionError() }}</div>
+          <div class="apt-action-error"><ui-icon name="close" size="14" /> {{ actionError() }}</div>
         }
       }
+
       <ng-template #foot>
-        <button class="btn btn-light" type="button" (click)="cancelPick = null">Back</button>
-        <button class="btn btn-red" type="button" [disabled]="acting" (click)="confirmCancel()">
-          @if (acting) { Cancelling… } @else { Cancel Appointment }
-        </button>
+        <svg class="apt-rd-foot-wave" viewBox="0 0 120 56" fill="none">
+          <path d="M0 56 L0 18 Q45 8 75 34 T120 56 Z" fill="#12332b" />
+          <path d="M0 18 Q45 8 75 34 T120 56" stroke="#c9a544" stroke-width="1.8" />
+        </svg>
+        <div class="apt-rd-foot-actions">
+          <button class="apt-rd-btn-cancel" type="button" (click)="rejectPick = null">Cancel</button>
+          <button class="apt-rd-btn-danger" type="button" [disabled]="acting" (click)="confirmReject()">
+            <ui-icon name="x" size="15" />
+            @if (acting) { Rejecting… } @else { Reject Appointment }
+          </button>
+        </div>
       </ng-template>
     </ui-modal>
+
+    <!-- Reschedule modal — NOTARIX branded design -->
+    <ui-modal [open]="reschedPick !== null" width="560px" footClass="apt-rd-modal-foot" (close)="reschedPick = null">
+      <ng-template #head>
+        <header class="apt-rd-header">
+          <svg class="apt-rd-header-swoosh" viewBox="0 0 200 90" fill="none">
+            <path d="M10 0 C70 45 130 75 200 45" stroke="#c9a544" stroke-width="1.8" opacity="0.65" />
+            <path d="M40 0 C95 32 150 52 200 15" stroke="#c9a544" stroke-width="1.2" opacity="0.4" />
+          </svg>
+          <div class="apt-rd-header-left">
+            <svg class="apt-rd-scales-logo" viewBox="0 0 64 64" fill="none" stroke="#d5ae4f" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="32" cy="9" r="1.4" fill="#d5ae4f" stroke="none" />
+              <path d="M32 12v36" /><path d="M12 18h40" />
+              <path d="M12 18l-7 11M12 18l7 11" /><path d="M2.5 29a9.5 7.5 0 0 0 19 0" />
+              <path d="M52 18l-7 11M52 18l7 11" /><path d="M42.5 29a9.5 7.5 0 0 0 19 0" />
+              <path d="M22 52h20" /><path d="M25 48h14" />
+            </svg>
+            <div class="apt-rd-header-divider"></div>
+            <div class="apt-rd-header-titles">
+              <h2 class="apt-rd-header-title">Reschedule Appointment</h2>
+              <p class="apt-rd-header-sub">Set a new date and time for this appointment.</p>
+            </div>
+          </div>
+          <button type="button" class="apt-rd-header-close" aria-label="Close" (click)="reschedPick = null">
+            <ui-icon name="close" size="18" />
+          </button>
+        </header>
+      </ng-template>
+
+      @if (reschedPick; as a) {
+        <div class="apt-action-summary-card apt-action-card-neutral">
+          <div class="apt-action-card-icon apt-action-card-icon-blue">
+            <ui-icon name="calendar" size="20" />
+          </div>
+          <div class="apt-action-card-body">
+            <div class="apt-action-card-ref">{{ a.referenceNo }}</div>
+            <div class="apt-action-card-client">{{ a.clientName }} · {{ a.documentType }}</div>
+            <div class="apt-action-card-date">Current: {{ fmtDate(a.appointmentDate) }} at {{ fmtTime(a.appointmentTime) }}</div>
+          </div>
+          <span class="status-pill" [class]="pill(a.status)">{{ a.status }}</span>
+        </div>
+        <div class="apt-action-divider"></div>
+        <div class="apt-action-form-section">
+          <div class="apt-resched-cards-grid">
+            <div class="apt-rd-card">
+              <div class="apt-rd-card-icon"><ui-icon name="calendar" size="19" /></div>
+              <div class="apt-rd-card-content" style="flex:1;min-width:0">
+                <label class="apt-action-label" style="margin-bottom:6px">New Date <span class="lbl-req">*</span></label>
+                <input class="apt-action-input" type="date" name="reschedDate" [(ngModel)]="reschedDate" [min]="minDate" />
+              </div>
+            </div>
+            <div class="apt-rd-card">
+              <div class="apt-rd-card-icon"><ui-icon name="clock" size="19" /></div>
+              <div class="apt-rd-card-content" style="flex:1;min-width:0">
+                <label class="apt-action-label" style="margin-bottom:6px">New Time <span class="lbl-req">*</span></label>
+                <select class="apt-action-input" name="reschedTime" [(ngModel)]="reschedTime">
+                  <option value="" disabled>Select time…</option>
+                  @for (s of slots; track s.value) {
+                    <option [value]="s.value">{{ s.label }}</option>
+                  }
+                </select>
+              </div>
+            </div>
+          </div>
+          <label class="apt-action-label" style="margin-top:14px">
+            <ui-icon name="info" size="14" />
+            Remarks for Client
+          </label>
+          <textarea class="apt-action-textarea" name="reschedRemarks" rows="3" maxlength="300"
+            [(ngModel)]="reschedRemarks"
+            placeholder="Optional note for the client about the new schedule"></textarea>
+          <div class="apt-action-hint">Office is closed on Sundays. New date must be in the future.</div>
+        </div>
+        @if (actionError()) {
+          <div class="apt-action-error"><ui-icon name="close" size="14" /> {{ actionError() }}</div>
+        }
+      }
+
+      <ng-template #foot>
+        <svg class="apt-rd-foot-wave" viewBox="0 0 120 56" fill="none">
+          <path d="M0 56 L0 18 Q45 8 75 34 T120 56 Z" fill="#12332b" />
+          <path d="M0 18 Q45 8 75 34 T120 56" stroke="#c9a544" stroke-width="1.8" />
+        </svg>
+        <div class="apt-rd-foot-actions">
+          <button class="apt-rd-btn-cancel" type="button" (click)="reschedPick = null">Cancel</button>
+          <button class="apt-rd-btn-primary" type="button" [disabled]="acting" (click)="confirmReschedule()">
+            <ui-icon name="calendar" size="15" />
+            @if (acting) { Rescheduling… } @else { Save Changes }
+          </button>
+        </div>
+      </ng-template>
+    </ui-modal>
+
+
 
     @if (toast()) {
       <div class="toast"><ui-icon name="check" size="16" /> {{ toast() }}</div>
@@ -579,21 +779,7 @@ const STATUS_PILL: Record<AppointmentStatus, string> = {
         color: #b91c1c;
       }
 
-      /* Red: Cancel Appointment */
-      .dropdown-item.item-cancel {
-        color: #991b1b;
-      }
-      .dropdown-item.item-cancel .app-icon {
-        color: #dc2626;
-        transition: color 0.15s ease;
-      }
-      .dropdown-item.item-cancel:hover {
-        background: #fef2f2;
-        color: #b91c1c;
-      }
-      .dropdown-item.item-cancel:hover .app-icon {
-        color: #b91c1c;
-      }
+
 
       .dropdown-divider {
         height: 1px;
@@ -662,6 +848,453 @@ const STATUS_PILL: Record<AppointmentStatus, string> = {
         .apt-detail { grid-template-columns: 1fr; }
         .apt-resched-grid { grid-template-columns: 1fr; }
         .apt-search { min-width: 100%; }
+      }
+
+      /* ══════════════════════════════════════════════════════
+         NOTARIX Branded Modal Design — Appointments
+         (matches Notarization Records Details modal)
+         ══════════════════════════════════════════════════════ */
+
+      /* Modal header — dark green branded */
+      .apt-rd-header {
+        position: relative;
+        background: linear-gradient(135deg, #10382c 0%, #0d2e24 100%);
+        padding: 16px 22px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        border-bottom: 2px solid rgba(201, 165, 68, 0.4);
+        overflow: hidden;
+      }
+      .apt-rd-header-swoosh {
+        position: absolute;
+        right: 46px;
+        top: -6px;
+        width: 190px;
+        height: 85px;
+        pointer-events: none;
+      }
+      .apt-rd-header-left {
+        display: flex;
+        align-items: center;
+        position: relative;
+        z-index: 2;
+      }
+      .apt-rd-scales-logo {
+        width: 44px;
+        height: 44px;
+        flex: none;
+      }
+      .apt-rd-header-divider {
+        width: 1px;
+        height: 36px;
+        background: rgba(213, 174, 79, 0.4);
+        margin: 0 14px;
+      }
+      .apt-rd-header-titles {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+      }
+      .apt-rd-header-title {
+        color: #ffffff;
+        font-family: 'Playfair Display', Georgia, serif;
+        font-size: 19px;
+        font-weight: 700;
+        margin: 0;
+        letter-spacing: -0.01em;
+      }
+      .apt-rd-header-sub {
+        color: rgba(255, 255, 255, 0.80);
+        font-size: 12px;
+        margin: 0;
+      }
+      .apt-rd-header-close {
+        position: relative;
+        z-index: 2;
+        background: transparent;
+        border: 0;
+        color: #ffffff;
+        width: 32px;
+        height: 32px;
+        border-radius: 6px;
+        display: grid;
+        place-items: center;
+        cursor: pointer;
+        transition: background 0.15s ease, transform 0.15s ease;
+      }
+      .apt-rd-header-close:hover {
+        background: rgba(255, 255, 255, 0.15);
+        transform: scale(1.05);
+      }
+
+      /* Hero section */
+      .apt-rd-hero {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+        padding: 4px 6px 18px;
+        border-bottom: 1px solid #f1f5f9;
+      }
+      .apt-doc-badge-wrap {
+        position: relative;
+        width: 82px;
+        height: 82px;
+        display: grid;
+        place-items: center;
+        flex: none;
+      }
+      .apt-doc-badge-circle {
+        width: 74px;
+        height: 74px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, #e3f2ec 0%, #edf7f3 100%);
+        border: 1px solid rgba(23, 72, 58, 0.12);
+        display: grid;
+        place-items: center;
+      }
+      .apt-doc-badge-art {
+        width: 50px;
+        height: 50px;
+      }
+      .apt-sparkle {
+        position: absolute;
+        pointer-events: none;
+      }
+      .apt-sparkle.sp-1 { top: 2px; right: 2px; font-size: 12px; color: #c9a544; }
+      .apt-sparkle.sp-2 { bottom: 4px; left: -2px; font-size: 14px; color: #17483a; opacity: 0.85; }
+      .apt-sparkle.sp-3 { top: 10px; left: 2px; font-size: 10px; color: #c9a544; }
+
+      .apt-rd-hero-info {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        min-width: 0;
+      }
+      .apt-rd-hero-top {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        flex-wrap: wrap;
+      }
+      .apt-rd-hero-refno {
+        font-family: var(--font-heading);
+        font-size: 23px;
+        font-weight: 800;
+        color: #0f172a;
+        letter-spacing: -0.01em;
+      }
+      .apt-rd-hero-type {
+        font-size: 14px;
+        color: #64748b;
+        font-weight: 500;
+      }
+
+      /* Status pill on hero */
+      .apt-rd-status-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 4px 11px;
+        border-radius: 20px;
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.01em;
+      }
+      .apt-rd-status-pill.apt-sp-pending   { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+      .apt-rd-status-pill.apt-sp-approved  { background: #ecfdf5; color: #065f46; border: 1px solid #a7f3d0; }
+      .apt-rd-status-pill.apt-sp-rejected  { background: #fef2f2; color: #991b1b; border: 1px solid #fecaca; }
+      .apt-rd-status-pill.apt-sp-resched   { background: #eff6ff; color: #1e40af; border: 1px solid #bfdbfe; }
+      .apt-rd-status-pill.apt-sp-completed { background: #f0fdf4; color: #166534; border: 1px solid #bbf7d0; }
+      .apt-rd-status-pill.apt-sp-cancelled { background: #f1f5f9; color: #64748b; border: 1px solid #cbd5e1; }
+
+      /* Info cards grid */
+      .apt-rd-cards-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+        margin-top: 18px;
+      }
+      .apt-rd-card {
+        background: #f8fafc;
+        border: 1px solid #eef2f6;
+        border-radius: 12px;
+        padding: 12px 16px;
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        transition: border-color 0.15s ease, background-color 0.15s ease;
+      }
+      .apt-rd-card:hover {
+        background: #fdfefe;
+        border-color: #cbd5e1;
+      }
+      .apt-rd-card-wide { grid-column: 1 / -1; }
+      .apt-rd-card-icon {
+        width: 32px;
+        height: 32px;
+        display: grid;
+        place-items: center;
+        color: #1e293b;
+        flex: none;
+      }
+      .apt-rd-card-content {
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-width: 0;
+      }
+      .apt-rd-card-label {
+        font-size: 11.5px;
+        color: #64748b;
+        font-weight: 500;
+      }
+      .apt-rd-card-value {
+        font-size: 14px;
+        color: #0f172a;
+        font-weight: 700;
+        word-break: break-word;
+      }
+
+      /* Modal footer */
+      .apt-rd-modal-foot {
+        background: #ffffff !important;
+        border-top: 1px solid #f1f5f9;
+        padding: 16px 24px;
+        position: relative;
+        overflow: hidden;
+      }
+      .apt-rd-foot-wave {
+        border-bottom-left-radius: 12px;
+        position: absolute;
+        left: 0;
+        bottom: 0;
+        width: 105px;
+        height: 52px;
+        pointer-events: none;
+      }
+      .apt-rd-foot-actions {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 12px;
+        width: 100%;
+        position: relative;
+        z-index: 2;
+      }
+
+      /* Footer buttons */
+      .apt-rd-btn-cancel {
+        background: #ffffff;
+        border: 1.5px solid #d1d5db;
+        color: #475569;
+        border-radius: 10px;
+        padding: 10px 22px;
+        font-family: inherit;
+        font-size: 13.5px;
+        font-weight: 600;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        transition: all 0.15s ease;
+      }
+      .apt-rd-btn-cancel:hover {
+        background: #f8fafc;
+        border-color: #9ca3af;
+        color: #1e293b;
+      }
+      .apt-rd-btn-primary {
+        background: #12332b;
+        color: #ffffff;
+        border: 0;
+        border-radius: 10px;
+        padding: 10px 22px;
+        font-family: inherit;
+        font-size: 13.5px;
+        font-weight: 600;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        transition: all 0.15s ease;
+        box-shadow: 0 2px 6px rgba(18, 51, 43, 0.25);
+      }
+      .apt-rd-btn-primary:hover {
+        background: #0d2720;
+        transform: translateY(-1px);
+        box-shadow: 0 4px 10px rgba(18, 51, 43, 0.35);
+      }
+      .apt-rd-btn-primary:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+      .apt-rd-btn-danger {
+        background: #b91c1c;
+        color: #ffffff;
+        border: 0;
+        border-radius: 10px;
+        padding: 10px 20px;
+        font-family: inherit;
+        font-size: 13.5px;
+        font-weight: 600;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        transition: all 0.15s ease;
+        box-shadow: 0 2px 4px rgba(185, 28, 28, 0.2);
+      }
+      .apt-rd-btn-danger:hover {
+        background: #991b1b;
+        transform: translateY(-1px);
+        box-shadow: 0 4px 8px rgba(185, 28, 28, 0.28);
+      }
+      .apt-rd-btn-danger:disabled { opacity: 0.6; cursor: not-allowed; transform: none; }
+
+      /* Action confirmation card (Reject / Reschedule) */
+      .apt-action-summary-card {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        background: #f8fafc;
+        border: 1px solid #eef2f6;
+        border-radius: 12px;
+        padding: 14px 16px;
+        margin-bottom: 4px;
+      }
+      .apt-action-card-danger {
+        background: #fff5f5;
+        border-color: #fecaca;
+      }
+      .apt-action-card-neutral {
+        background: #f0f9ff;
+        border-color: #bfdbfe;
+      }
+      .apt-action-card-icon {
+        width: 40px;
+        height: 40px;
+        border-radius: 10px;
+        background: #fca5a5;
+        color: #991b1b;
+        display: grid;
+        place-items: center;
+        flex: none;
+      }
+      .apt-action-card-icon-blue {
+        background: #bfdbfe;
+        color: #1e40af;
+      }
+      .apt-action-card-body {
+        flex: 1;
+        min-width: 0;
+      }
+      .apt-action-card-ref {
+        font-family: var(--font-heading);
+        font-size: 14px;
+        font-weight: 700;
+        color: #0f172a;
+      }
+      .apt-action-card-client {
+        font-size: 12.5px;
+        color: #334155;
+        margin-top: 1px;
+      }
+      .apt-action-card-date {
+        font-size: 12px;
+        color: #64748b;
+        margin-top: 1px;
+      }
+
+      .apt-action-divider {
+        height: 1px;
+        background: #f1f5f9;
+        margin: 14px 0;
+      }
+      .apt-action-form-section { display: flex; flex-direction: column; gap: 0; }
+      .apt-action-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12.5px;
+        font-weight: 600;
+        color: #374151;
+        margin-bottom: 8px;
+      }
+      .apt-action-textarea {
+        width: 100%;
+        box-sizing: border-box;
+        border: 1px solid #d8e0e9;
+        border-radius: 10px;
+        background: #ffffff;
+        font-family: inherit;
+        font-size: 13.5px;
+        color: #0f172a;
+        padding: 10px 14px;
+        resize: vertical;
+        transition: all 0.15s ease;
+        line-height: 1.6;
+      }
+      .apt-action-textarea:focus {
+        border-color: #12332b;
+        outline: none;
+        box-shadow: 0 0 0 3px rgba(18, 51, 43, 0.12);
+      }
+      .apt-action-input {
+        width: 100%;
+        box-sizing: border-box;
+        height: 40px;
+        border: 1px solid #d8e0e9;
+        border-radius: 8px;
+        background: #ffffff;
+        font-family: inherit;
+        font-size: 13.5px;
+        color: #0f172a;
+        padding: 0 12px;
+        transition: all 0.15s ease;
+      }
+      select.apt-action-input { padding-right: 28px; }
+      .apt-action-input:focus {
+        border-color: #12332b;
+        outline: none;
+        box-shadow: 0 0 0 3px rgba(18, 51, 43, 0.12);
+      }
+      .apt-action-hint {
+        font-size: 11.5px;
+        color: #94a3b8;
+        margin-top: 6px;
+      }
+      .apt-action-error {
+        margin-top: 12px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        background: #fef2f2;
+        border: 1px solid #fecaca;
+        color: #991b1b;
+        border-radius: 8px;
+        padding: 10px 14px;
+        font-size: 13px;
+        font-weight: 500;
+      }
+
+      /* Reschedule: two side-by-side cards with embedded inputs */
+      .apt-resched-cards-grid {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+
+      /* Responsive */
+      @media (max-width: 640px) {
+        .apt-rd-cards-grid { grid-template-columns: 1fr; }
+        .apt-resched-cards-grid { grid-template-columns: 1fr; }
+        .apt-rd-hero-refno { font-size: 19px; }
+        .apt-rd-header-title { font-size: 16px; }
+        .apt-rd-scales-logo { width: 36px; height: 36px; }
+        .apt-rd-foot-actions { flex-direction: column-reverse; gap: 8px; }
+        .apt-rd-btn-cancel, .apt-rd-btn-primary, .apt-rd-btn-danger {
+          width: 100%;
+          justify-content: center;
+        }
+        .apt-action-summary-card { flex-wrap: wrap; }
       }
     `,
   ],
@@ -1034,6 +1667,30 @@ export class AppointmentsPage implements OnInit {
     this.toast.set(msg);
     clearTimeout(this.toastTimer);
     this.toastTimer = setTimeout(() => this.toast.set(null), 2600);
+  }
+
+  aptStatusClass(s: string): string {
+    const map: Record<string, string> = {
+      Pending: 'apt-sp-pending',
+      Approved: 'apt-sp-approved',
+      Rejected: 'apt-sp-rejected',
+      Rescheduled: 'apt-sp-resched',
+      Completed: 'apt-sp-completed',
+      Cancelled: 'apt-sp-cancelled',
+    };
+    return map[s] ?? 'apt-sp-pending';
+  }
+
+  aptStatusIcon(s: string): string {
+    const map: Record<string, string> = {
+      Pending: 'clock',
+      Approved: 'check-circle',
+      Rejected: 'x',
+      Rescheduled: 'calendar',
+      Completed: 'check-circle',
+      Cancelled: 'calendar-x',
+    };
+    return map[s] ?? 'clock';
   }
 
   fmtDate(iso: string): string {
