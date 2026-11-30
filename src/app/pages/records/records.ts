@@ -130,7 +130,6 @@ interface RecordForm {
     <th>Date</th>
     <th>Status</th>
     <th>Location</th>
-    <th class="th-actions">Actions</th>
   </tr>
 </thead>
             <tbody>
@@ -190,19 +189,9 @@ interface RecordForm {
                       </select>
                     }
                   </td>
-                  <td class="td-actions" (click)="$event.stopPropagation()">
-                    <div class="acts">
-                      <button class="icon-btn" title="Edit" type="button" (click)="openEdit(r); $event.stopPropagation()">
-                        <ui-icon name="edit" size="15" />
-                      </button>
-                      <button class="icon-btn danger" title="Delete" type="button" (click)="openDelete(r); $event.stopPropagation()">
-                        <ui-icon name="trash" size="15" />
-                      </button>
-                    </div>
-                  </td>
                 </tr>
               } @empty {
-                <tr><td [attr.colspan]="selectionMode ? 8 : 7" class="empty">No notarization records found.</td></tr>
+                <tr><td [attr.colspan]="selectionMode ? 7 : 6" class="empty">No notarization records found.</td></tr>
               }
             </tbody>
           </table>
@@ -335,7 +324,7 @@ interface RecordForm {
       </ng-template>
     </ui-modal>
 
-    <!-- view -->
+    <!-- view details modal -->
     <ui-modal [open]="viewRec !== null" title="Notarization Record Details" width="560px" (close)="viewRec = null">
       @if (viewRec; as vr) {
         <div class="rd-grid">
@@ -370,8 +359,11 @@ interface RecordForm {
       }
       <ng-template #foot>
         <button class="btn btn-light" type="button" (click)="viewRec = null">Close</button>
-        @if (viewRec) {
-          <button class="btn btn-green" type="button" (click)="openEdit(viewRec); viewRec = null">
+        @if (viewRec; as vr) {
+          <button class="btn btn-red" type="button" (click)="deleteFromView(vr)">
+            <ui-icon name="trash" size="14" /> Delete Record
+          </button>
+          <button class="btn btn-green" type="button" (click)="editFromView(vr)">
             <ui-icon name="edit" size="14" /> Edit Record
           </button>
         }
@@ -497,10 +489,28 @@ interface RecordForm {
       .table td { padding: 10px 6px; font-size: 13px; }
       .table td .doc-no { font-size: 13px; }
 
-      .th-actions { width: 90px; text-align: center; }
-      .td-actions { text-align: center; }
-      .acts { display: inline-flex; gap: 6px; justify-content: center; align-items: center; }
-      .acts .icon-btn { width: 28px; height: 28px; }
+      /* Clickable record row */
+      .record-row {
+        cursor: pointer;
+        transition: background-color 0.15s ease;
+      }
+      .record-row:hover td {
+        background-color: #f7f9f8;
+      }
+      .record-row:hover .doc-no {
+        color: var(--green-900);
+      }
+      .record-row .td-status,
+      .record-row .td-loc,
+      .record-row .select-col {
+        cursor: default;
+      }
+      .record-row.picked-row td {
+        background-color: #fdf8e1 !important;
+      }
+      .record-row.picked-row:hover td {
+        background-color: #fbf3cc !important;
+      }
 
       /* Clickable record row */
       .record-row {
@@ -1028,6 +1038,16 @@ onSearchInput(event: Event): void {
     if (s === 'Submitted') return 'st-submitted';
     if (s === 'For Submission') return 'st-submission';
     return 'st-office';
+  }
+
+  editFromView(r: NotarizationRecord): void {
+    this.viewRec = null;
+    this.openEdit(r);
+  }
+
+  deleteFromView(r: NotarizationRecord): void {
+    this.viewRec = null;
+    this.openDelete(r);
   }
 
   openView(r: NotarizationRecord): void {
