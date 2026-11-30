@@ -135,7 +135,7 @@ interface RecordForm {
 </thead>
             <tbody>
               @for (r of pagedRows; track r.id) {
-                <tr [class.picked-row]="selectionMode && selected.includes(r.id)" (click)="selectionMode && toggleRowClick(r.id, $event)">
+                <tr class="record-row" [class.picked-row]="selectionMode && selected.includes(r.id)" (click)="onRowClick(r, $event)">
   @if (selectionMode) {
     <td class="select-col" (click)="$event.stopPropagation()">
       <input
@@ -156,7 +156,7 @@ interface RecordForm {
                   <td>{{ r.type }}</td>
                   <td>{{ r.clientName }}</td>
                   <td>{{ fmt(r.dateNotarized) }}</td>
-                  <td class="td-status">
+                  <td class="td-status" (click)="$event.stopPropagation()">
                     <select
                       class="field row-field"
                       [attr.name]="'rowStatus' + r.id"
@@ -168,7 +168,7 @@ interface RecordForm {
                       }
                     </select>
                   </td>
-                  <td class="td-loc">
+                  <td class="td-loc" (click)="$event.stopPropagation()">
                     @if (locationLocked(r)) {
                       <input
                         class="field row-field field-locked"
@@ -190,15 +190,12 @@ interface RecordForm {
                       </select>
                     }
                   </td>
-                  <td class="td-actions">
+                  <td class="td-actions" (click)="$event.stopPropagation()">
                     <div class="acts">
-                      <button class="icon-btn" title="View" type="button" (click)="openView(r)">
-                        <ui-icon name="eye" size="16" />
-                      </button>
-                      <button class="icon-btn" title="Edit" type="button" (click)="openEdit(r)">
+                      <button class="icon-btn" title="Edit" type="button" (click)="openEdit(r); $event.stopPropagation()">
                         <ui-icon name="edit" size="15" />
                       </button>
-                      <button class="icon-btn danger" title="Delete" type="button" (click)="openDelete(r)">
+                      <button class="icon-btn danger" title="Delete" type="button" (click)="openDelete(r); $event.stopPropagation()">
                         <ui-icon name="trash" size="15" />
                       </button>
                     </div>
@@ -339,21 +336,44 @@ interface RecordForm {
     </ui-modal>
 
     <!-- view -->
-    <ui-modal [open]="viewRec !== null" title="Record Details" width="560px" (close)="viewRec = null">
+    <ui-modal [open]="viewRec !== null" title="Notarization Record Details" width="560px" (close)="viewRec = null">
       @if (viewRec; as vr) {
         <div class="rd-grid">
-          <div class="rd-row"><span>Document No.</span><b class="doc-no">{{ vr.documentNo }}</b></div>
-          <div class="rd-row"><span>Type</span><b>{{ vr.type }}</b></div>
-          <div class="rd-row"><span>Client Name</span><b>{{ vr.clientName }}</b></div>
-          <div class="rd-row"><span>Date Notarized</span><b>{{ fmt(vr.dateNotarized) }}</b></div>
-          <div class="rd-row"><span>Status</span><b>{{ vr.status }}</b></div>
-          <div class="rd-row"><span>Location</span><b>{{ vr.location }}</b></div>
+          <div class="rd-row">
+            <span>Document No.</span>
+            <b class="doc-no">{{ vr.documentNo }}</b>
+          </div>
+          <div class="rd-row">
+            <span>Document Type</span>
+            <b>{{ vr.type }}</b>
+          </div>
+          <div class="rd-row">
+            <span>Client Name</span>
+            <b class="rd-client">{{ vr.clientName }}</b>
+          </div>
+          <div class="rd-row">
+            <span>Date Notarized</span>
+            <b>{{ fmt(vr.dateNotarized) }}</b>
+          </div>
+          <div class="rd-row">
+            <span>Status</span>
+            <span class="status-badge" [class]="statusClass(vr.status)">{{ vr.status }}</span>
+          </div>
+          <div class="rd-row">
+            <span>Location</span>
+            <span class="loc-badge">
+              <ui-icon name="building" size="14" />
+              {{ vr.location }}
+            </span>
+          </div>
         </div>
       }
       <ng-template #foot>
         <button class="btn btn-light" type="button" (click)="viewRec = null">Close</button>
         @if (viewRec) {
-          <button class="btn btn-green" type="button" (click)="openEdit(viewRec); viewRec = null">Edit Record</button>
+          <button class="btn btn-green" type="button" (click)="openEdit(viewRec); viewRec = null">
+            <ui-icon name="edit" size="14" /> Edit Record
+          </button>
         }
       </ng-template>
     </ui-modal>
@@ -477,8 +497,34 @@ interface RecordForm {
       .table td { padding: 10px 6px; font-size: 13px; }
       .table td .doc-no { font-size: 13px; }
 
-      .acts { display: inline-flex; gap: 4px; }
-      .acts .icon-btn { width: 26px; height: 26px; }
+      .th-actions { width: 90px; text-align: center; }
+      .td-actions { text-align: center; }
+      .acts { display: inline-flex; gap: 6px; justify-content: center; align-items: center; }
+      .acts .icon-btn { width: 28px; height: 28px; }
+
+      /* Clickable record row */
+      .record-row {
+        cursor: pointer;
+        transition: background-color 0.15s ease;
+      }
+      .record-row:hover td {
+        background-color: #f7f9f8;
+      }
+      .record-row:hover .doc-no {
+        color: var(--green-900);
+      }
+      .record-row .td-status,
+      .record-row .td-loc,
+      .record-row .td-actions,
+      .record-row .select-col {
+        cursor: default;
+      }
+      .record-row.picked-row td {
+        background-color: #fdf8e1 !important;
+      }
+      .record-row.picked-row:hover td {
+        background-color: #fbf3cc !important;
+      }
 
       /* checkbox is part of the Doc No. column */
       .doc-wrap { display: flex; align-items: center; gap: 7px; }
@@ -686,15 +732,52 @@ interface RecordForm {
       .rd-row {
         display: flex;
         justify-content: space-between;
+        align-items: center;
         gap: 14px;
-        padding: 12px 2px;
+        padding: 13px 2px;
         border-bottom: 1px solid #f0ede3;
         font-size: 14px;
       }
       .rd-row:last-child { border-bottom: 0; }
       .rd-row span { color: #7c848e; }
       .rd-row b { color: #263444; font-weight: 600; text-align: right; }
-      .rd-row .doc-no { color: var(--navy); font-weight: 700; }
+      .rd-row .doc-no { color: var(--navy); font-weight: 700; font-family: var(--font-mono); font-size: 15px; }
+      .rd-client { color: #0f172a; font-weight: 700; }
+
+      .status-badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 3px 10px;
+        border-radius: var(--radius-full);
+        font-size: 12px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+      }
+      .status-badge.st-submitted {
+        background: var(--green-surface);
+        color: var(--green-800);
+        border: 1px solid var(--green-border);
+      }
+      .status-badge.st-submission {
+        background: var(--status-pending-bg);
+        color: var(--status-pending-text);
+        border: 1px solid var(--status-pending-border);
+      }
+      .status-badge.st-office {
+        background: #f1f5f9;
+        color: var(--navy);
+        border: 1px solid #cbd5e1;
+      }
+
+      .loc-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        color: #334155;
+        font-weight: 600;
+        font-size: 13.5px;
+      }
+      .loc-badge .app-icon { color: var(--gold); }
 
       .del-text { font-size: 14.5px; color: #3f4954; line-height: 1.6; }
 
@@ -931,6 +1014,20 @@ onSearchInput(event: Event): void {
       this.showToast('New record added (' + added.documentNo + ').');
     }
     this.formOpen = false;
+  }
+
+  onRowClick(r: NotarizationRecord, event: MouseEvent): void {
+    if (this.selectionMode) {
+      this.toggleRowClick(r.id, event);
+      return;
+    }
+    this.openView(r);
+  }
+
+  statusClass(s: RecordStatus | string): string {
+    if (s === 'Submitted') return 'st-submitted';
+    if (s === 'For Submission') return 'st-submission';
+    return 'st-office';
   }
 
   openView(r: NotarizationRecord): void {
