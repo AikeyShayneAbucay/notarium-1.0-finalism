@@ -1,6 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { SupabaseService } from './supabase';
 import { ClientAuthService } from './client-auth';
+import { AuthService } from './auth';
 
 export type NotificationType =
   | 'appointment_submitted'
@@ -91,6 +92,208 @@ export class NotificationsService {
 
   /** Live unread count signal for client portal badge */
   unreadCount = signal<number>(0);
+  private staffAuth = inject(AuthService);
+
+  /** Live unread count signal for Staff and Admin dashboard topbar */
+  staffUnreadCount = signal<number>(0);
+
+  /** In-memory deduplication set to prevent burst duplicate dispatches */
+  private recentDispatches = new Set<string>();
+
+  /**
+   * Retrieves notifications for the currently logged-in Staff or Admin user.
+   */
+  async listForStaff(): Promise<{ items: InAppNotification[]; error: string | null }> {
+    try {
+      await this.staffAuth.ensureSupabaseSession();
+      const staffUser = this.staffAuth.user;
+      if (!staffUser) return { items: [], error: 'Staff session required.' };
+
+      let query = this.sb.client
+        .from('notifications')
+        .select('*')
+        .order('created_at', { ascending: false })
+        .limit(40);
+
+      if (staffUser.authUserId) {
+        query = query.eq('user_id', staffUser.authUserId);
+      }
+
+      const { data, error } = await query;
+      if (error) {
+        return { items: [], error: error.message };
+      }
+
+      const items = (data || []).map((r) => fromRow(r as NotificationRow));
+      const unread = items.filter((i) => !i.isRead).length;
+      this.staffUnreadCount.set(unread);
+      return { items, error: null };
+    } catch (err: unknown) {
+      return { items: [], error: err instanceof Error ? err.message : 'Failed to fetch staff notifications.' };
+    }
+  }
+
+  /**
+   * Refreshes the unread count signal for the staff/admin user.
+   */
+  async refreshStaffUnreadCount(): Promise<number> {
+    try {
+      const staffUser = this.staffAuth.user;
+      if (!staffUser || !staffUser.authUserId) {
+        this.staffUnreadCount.set(0);
+        return 0;
+      }
+
+      const { count, error } = await this.sb.client
+        .from('notifications')
+        .select('id', { count: 'exact', head: true })
+        .eq('user_id', staffUser.authUserId)
+        .eq('is_read', false);
+
+      if (!error && count !== null) {
+        this.staffUnreadCount.set(count);
+        return count;
+      }
+    } catch {}
+    return 0;
+  }
+
+  /**
+   * Marks all notifications of the current staff member as read.
+   */
+  async markAllStaffAsRead(): Promise<string | null> {
+    try {
+      await this.staffAuth.ensureSupabaseSession();
+      const staffUser = this.staffAuth.user;
+      if (!staffUser || !staffUser.authUserId) return 'Not authenticated';
+
+      // 1. Try helper RPC
+      const { error: rpcErr } = await this.sb.client.rpc('mark_all_notifications_read');
+      if (!rpcErr) {
+        this.staffUnreadCount.set(0);
+        return null;
+      }
+
+      // 2. Direct table update fallback
+      const { error } = await this.sb.client
+        .from('notifications')
+        .update({ is_read: true })
+        .eq('user_id', staffUser.authUserId)
+        .eq('is_read', false);
+
+      if (!error) {
+        this.staffUnreadCount.set(0);
+        return null;
+      }
+      return error.message;
+    } catch (err: unknown) {
+      return err instanceof Error ? err.message : 'Failed to mark all as read.';
+    }
+  }
+
+  /**
+   * Subscribes to real-time notification changes for Staff/Admin dashboard.
+   * Automatically updates staffUnreadCount on any insert/update and triggers callback.
+   */
+  subscribeToStaff(callback: () => void): () => void {
+    const staffUser = this.staffAuth.user;
+    if (!staffUser) return () => {};
+
+    // Initial unread count sync
+    this.refreshStaffUnreadCount();
+
+    const authId = staffUser.authUserId;
+    const channelId = 'staff-notifs-' + (authId ? authId.substring(0, 8) : 'general') + '-' + Math.random().toString(36).substring(2, 6);
+
+    const filterConfig = authId
+      ? { event: '*', schema: 'public', table: 'notifications', filter: 'user_id=eq.' + authId }
+      : { event: '*', schema: 'public', table: 'notifications' };
+
+    const channel = this.sb.client
+      .channel(channelId)
+      .on(
+        'postgres_changes',
+        filterConfig as any,
+        () => {
+          this.refreshStaffUnreadCount();
+          callback();
+        }
+      )
+      .subscribe();
+
+    return () => {
+      this.sb.client.removeChannel(channel);
+    };
+  }
+
+  /**
+   * Dispatches persistent notifications to all office Staff and Admin accounts.
+   * Used for appointment submissions, approvals, rejections, rescheduling, and cancellations.
+   */
+  async notifyStaff(p: {
+    title: string;
+    message: string;
+    type: NotificationType;
+    appointmentId?: number;
+    documentRequestId?: number;
+  }): Promise<void> {
+    const dedupKey = p.type + '_' + (p.appointmentId ?? '') + '_' + p.title;
+    if (this.recentDispatches.has(dedupKey)) {
+      return; // Deduplicated
+    }
+    this.recentDispatches.add(dedupKey);
+    setTimeout(() => this.recentDispatches.delete(dedupKey), 12000);
+
+    try {
+      // Find all staff & admin profile UUIDs
+      const { data: profiles, error } = await this.sb.client
+        .from('profiles')
+        .select('auth_user_id, role');
+
+      let targets: string[] = [];
+      if (!error && profiles && profiles.length > 0) {
+        targets = profiles
+          .filter((pr) => pr.auth_user_id && (pr.role === 'admin' || pr.role === 'staff'))
+          .map((pr) => pr.auth_user_id as string);
+      }
+
+      // Fallback known UUIDs for Admin and Secretary
+      if (targets.length === 0) {
+        targets = [
+          '4e8e6cdd-5efc-45a7-a4e1-10c4fc264f72', // Admin
+          '3cdec896-8894-4f7f-b0be-1cc76d22e22b', // Secretary
+        ];
+      }
+
+      targets = Array.from(new Set(targets));
+
+      for (const userId of targets) {
+        try {
+          const { error: rpcErr } = await this.sb.client.rpc('create_client_notification', {
+            p_user_id: userId,
+            p_title: p.title,
+            p_message: p.message,
+            p_type: p.type,
+            p_appointment_id: p.appointmentId ?? null,
+            p_document_request_id: p.documentRequestId ?? null,
+          });
+
+          if (rpcErr) {
+            await this.sb.client.from('notifications').insert({
+              user_id: userId,
+              title: p.title,
+              message: p.message,
+              notification_type: p.type,
+              related_appointment_id: p.appointmentId ?? null,
+              related_document_request_id: p.documentRequestId ?? null,
+              is_read: false,
+            });
+          }
+        } catch {}
+      }
+    } catch {}
+  }
+
 
   /**
    * Retrieves all notifications for the currently logged in client.
@@ -158,6 +361,7 @@ export class NotificationsService {
 
       if (!error) {
         this.unreadCount.update((c) => Math.max(0, c - 1));
+        this.staffUnreadCount.update((c) => Math.max(0, c - 1));
         return null;
       }
       return error.message;

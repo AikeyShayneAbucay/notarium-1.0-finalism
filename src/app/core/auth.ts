@@ -18,6 +18,13 @@ export class AuthService {
     this.users = this.store.read<User[] | null>(USERS_KEY, null) ?? this.seed();
     this.store.write(USERS_KEY, this.users);
     this.user = this.store.read<User | null>(USER_KEY, null);
+    if (this.user) {
+      const seedMatch = this.seed().find((u) => u.email.toLowerCase() === this.user?.email.toLowerCase());
+      if (seedMatch && !this.user.authUserId) {
+        this.user.authUserId = seedMatch.authUserId;
+      }
+      this.ensureSupabaseSession();
+    }
     this.syncFromSupabase();
   }
 
@@ -34,21 +41,54 @@ export class AuthService {
           email: p.email,
           password: p.password || '',
           role: p.role as Role,
+          authUserId: p.auth_user_id || undefined,
         }));
         this.users = fetched.map((fu) => {
           const local = this.users.find((u) => u.email.toLowerCase() === fu.email.toLowerCase());
           return local?.password ? { ...fu, password: local.password } : fu;
         });
         this.store.write(USERS_KEY, this.users);
+        if (this.user) {
+          const matched = this.users.find((u) => u.email.toLowerCase() === this.user?.email.toLowerCase());
+          if (matched && matched.authUserId && !this.user.authUserId) {
+            this.user.authUserId = matched.authUserId;
+            this.store.write(USER_KEY, this.user);
+          }
+        }
       }
     } catch {}
   }
 
   private seed(): User[] {
     return [
-      { id: 1, name: 'Administrator', email: 'admin@notarium.com', password: 'admin123', role: 'admin' },
-      { id: 2, name: 'Jay Ann Bayarcal', email: 'secretary@notarium.com', password: 'staff123', role: 'staff' },
+      { id: 1, name: 'Administrator', email: 'admin@notarium.com', password: 'admin123', role: 'admin', authUserId: '4e8e6cdd-5efc-45a7-a4e1-10c4fc264f72' },
+      { id: 2, name: 'Jay Ann Bayarcal', email: 'secretary@notarium.com', password: 'staff123', role: 'staff', authUserId: '3cdec896-8894-4f7f-b0be-1cc76d22e22b' },
     ];
+  }
+
+  
+  async ensureSupabaseSession(): Promise<string | null> {
+    if (!this.user) return null;
+    try {
+      const { data: { session } } = await this.sb.client.auth.getSession();
+      if (session?.user) {
+        if (!this.user.authUserId) {
+          this.user.authUserId = session.user.id;
+          this.store.write(USER_KEY, this.user);
+        }
+        return session.user.id;
+      }
+      const { data, error } = await this.sb.client.auth.signInWithPassword({
+        email: this.user.email,
+        password: this.user.password,
+      });
+      if (!error && data.user) {
+        this.user.authUserId = data.user.id;
+        this.store.write(USER_KEY, this.user);
+        return data.user.id;
+      }
+    } catch {}
+    return this.user.authUserId || null;
   }
 
   isAdmin(): boolean {
@@ -62,10 +102,7 @@ export class AuthService {
     if (!found) return false;
     this.user = found;
     this.store.write(USER_KEY, found);
-
-    // If Supabase Auth is enabled for this user, attempt session sign-in in the background
-    this.sb.client.auth.signInWithPassword({ email: found.email, password }).then(() => {}, () => {});
-
+    this.ensureSupabaseSession();
     return true;
   }
 

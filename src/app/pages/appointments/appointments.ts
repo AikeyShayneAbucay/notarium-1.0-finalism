@@ -1,4 +1,5 @@
 import { Component, OnInit, OnDestroy, HostListener, computed, inject, signal } from '@angular/core';
+import { ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { AppointmentsService, Appointment, AppointmentStatus, APPOINTMENT_STATUSES } from '../../core/appointments';
 import { AuthService } from '../../core/auth';
@@ -765,6 +766,7 @@ export class AppointmentsPage implements OnInit {
     }
   }
   private api = inject(AppointmentsService);
+  private route = inject(ActivatedRoute);
 
   rows = signal<Appointment[]>([]);
   loading = signal(true);
@@ -795,15 +797,30 @@ export class AppointmentsPage implements OnInit {
   toast = signal<string | null>(null);
   private toastTimer: ReturnType<typeof setTimeout> | undefined;
 
+  private checkQueryParamSelection(rows: Appointment[]): void {
+    const qId = this.route.snapshot.queryParams['id'];
+    if (!qId || rows.length === 0) return;
+    const found = rows.find((r) => r.id === Number(qId) || r.referenceNo === qId);
+    if (found) {
+      this.detailPick = found;
+    }
+  }
+
   readonly slots = buildSlots();
 
   private unsubscribeRealtime?: () => void;
 
-  ngOnInit(): void {
+    ngOnInit(): void {
     this.load();
     // Live synchronization: newly submitted client appointments automatically appear
     this.unsubscribeRealtime = this.api.subscribeToChanges(() => {
       this.loadSilent();
+    });
+    this.route.queryParams.subscribe((params) => {
+      const qId = params['id'];
+      if (qId && this.rows().length > 0) {
+        this.checkQueryParamSelection(this.rows());
+      }
     });
   }
 
@@ -826,6 +843,7 @@ export class AppointmentsPage implements OnInit {
         );
       } else {
         this.rows.set(rows);
+        this.checkQueryParamSelection(rows);
       }
 
       const hasAuth = await this.api.ensureStaffSession();

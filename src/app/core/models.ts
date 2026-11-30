@@ -6,6 +6,7 @@ export interface User {
   email: string;
   password: string;
   role: Role;
+  authUserId?: string;
 }
 
 export type RecordStatus = 'In Office' | 'For Submission' | 'Submitted';

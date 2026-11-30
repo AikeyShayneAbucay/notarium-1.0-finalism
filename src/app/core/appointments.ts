@@ -279,6 +279,14 @@ export class AppointmentsService {
         appointmentId: appt.id,
       }).catch(() => {});
 
+      // Persistent Real-Time Notification for BOTH Admin and Staff
+      this.notifications.notifyStaff({
+        title: 'New Appointment Request',
+        message: `A client submitted a new appointment request: ${appt.clientName} (${appt.referenceNo}) for ${appt.documentType} on ${appt.appointmentDate} at ${appt.appointmentTime}.`,
+        type: 'appointment_submitted',
+        appointmentId: appt.id,
+      }).catch(() => {});
+
       return { appointment: appt, error: null };
     } catch (err: unknown) {
       return { appointment: null, error: err instanceof Error ? err.message : 'Failed to create appointment.' };
@@ -292,7 +300,18 @@ export class AppointmentsService {
         p_appointment_id: id,
         p_reason: reason,
       });
-      return error ? this.friendly(error.message) : null;
+      if (error) return this.friendly(error.message);
+
+      // Persistent Real-Time Notification for Staff & Admin when client cancels
+      const appt = await this.getById(id);
+      this.notifications.notifyStaff({
+        title: 'Appointment Cancelled',
+        message: `Appointment ${appt?.referenceNo || id} was cancelled by client${appt?.clientName ? ' (' + appt.clientName + ')' : ''}.${reason ? ' Reason: ' + reason : ''}`,
+        type: 'appointment_cancelled',
+        appointmentId: id,
+      }).catch(() => {});
+
+      return null;
     } catch (err: unknown) {
       return err instanceof Error ? err.message : 'Failed to cancel appointment.';
     }
@@ -378,6 +397,30 @@ export class AppointmentsService {
       } else if (status === 'Cancelled') {
         msg = `Your appointment ${ref} has been cancelled.${remarks ? ' Remarks: ' + remarks : ''}`;
       }
+
+      // Persistent Real-Time Notification for Staff & Admin
+      let staffTitle = `Appointment ${status}`;
+      let staffMsg = `Appointment ${ref} for ${appt.clientName || 'Client'} has been ${status.toLowerCase()}.`;
+      if (status === 'Approved') {
+        staffTitle = 'Appointment Approved';
+        staffMsg = `Appointment ${ref} for ${appt.clientName || 'Client'} has been approved for ${appt.appointmentDate || ''} at ${appt.appointmentTime || ''}.`;
+      } else if (status === 'Rejected') {
+        staffTitle = 'Appointment Rejected';
+        staffMsg = `Appointment ${ref} for ${appt.clientName || 'Client'} has been rejected.${remarks ? ' Reason: ' + remarks : ''}`;
+      } else if (status === 'Cancelled') {
+        staffTitle = 'Appointment Cancelled';
+        staffMsg = `Appointment ${ref} for ${appt.clientName || 'Client'} has been cancelled.${remarks ? ' Remarks: ' + remarks : ''}`;
+      } else if (status === 'Completed') {
+        staffTitle = 'Appointment Completed';
+        staffMsg = `Appointment ${ref} for ${appt.clientName || 'Client'} has been completed.`;
+      }
+
+      this.notifications.notifyStaff({
+        title: staffTitle,
+        message: staffMsg,
+        type: eventType,
+        appointmentId: id,
+      }).catch(() => {});
 
       const emailRes = await this.notifications.dispatchNotificationAndEmail({
         eventType,
@@ -475,6 +518,14 @@ export class AppointmentsService {
     let feedback = `Appointment ${ref} rescheduled to ${date} ${time}.`;
 
     if (appt && appt.userId) {
+      // Persistent Real-Time Notification for Staff & Admin
+      this.notifications.notifyStaff({
+        title: 'Appointment Rescheduled',
+        message: `Appointment ${ref} for ${appt.clientName || 'Client'} has been rescheduled to ${date} at ${time}.${remarks ? ' Note: ' + remarks : ''}`,
+        type: 'appointment_rescheduled',
+        appointmentId: id,
+      }).catch(() => {});
+
       const emailRes = await this.notifications.dispatchNotificationAndEmail({
         eventType: 'appointment_rescheduled',
         userId: appt.userId,
