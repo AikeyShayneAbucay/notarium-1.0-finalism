@@ -386,7 +386,7 @@ interface RecordForm {
         <div class="form-card">
           <label class="form-card-label" for="floc">
             <span class="lbl-left">
-              <ui-icon name="landmark" size="15" />
+              <ui-icon name="map-pin" size="15" />
               <span>Location</span>
             </span>
             <span class="badge-locked-doc">Auto-assigned</span>
@@ -435,7 +435,7 @@ interface RecordForm {
     </ui-modal>
 
     <!-- view details modal (matches sample UI design) -->
-    <ui-modal [open]="viewRec !== null" width="650px" (close)="viewRec = null">
+    <ui-modal [open]="viewRec !== null" width="650px" footClass="rd-modal-foot" (close)="viewRec = null">
       <ng-template #head>
         <header class="rd-modal-header">
           <!-- Top right gold decorative swoosh -->
@@ -553,7 +553,7 @@ interface RecordForm {
           <!-- Card 4: Location -->
           <div class="rd-card">
             <div class="rd-card-icon">
-              <ui-icon name="landmark" size="19" />
+              <ui-icon name="map-pin" size="19" />
             </div>
             <div class="rd-card-content">
               <span class="rd-card-label">Location</span>
@@ -570,6 +570,11 @@ interface RecordForm {
               <span class="rd-card-label">Status</span>
               <div class="rd-card-status-wrap">
                 <span class="rd-status-pill inline" [class]="statusClass(vr.status)">
+                  @if (vr.status === 'Submitted') {
+                    <ui-icon name="check-circle" size="13" />
+                  } @else {
+                    <ui-icon name="clock" size="13" />
+                  }
                   {{ vr.status }}
                 </span>
               </div>
@@ -579,7 +584,7 @@ interface RecordForm {
           <!-- Card 6: Additional Information -->
           <div class="rd-card">
             <div class="rd-card-icon">
-              <ui-icon name="list" size="19" />
+              <ui-icon name="info" size="19" />
             </div>
             <div class="rd-card-content">
               <span class="rd-card-label">Additional Information</span>
@@ -1338,7 +1343,15 @@ interface RecordForm {
       }
 
       /* Modal Footer: Decorative wave & buttons */
+      .rd-modal-foot {
+        background: #ffffff !important;
+        border-top: 1px solid #f1f5f9;
+        padding: 16px 24px;
+        position: relative;
+        overflow: hidden;
+      }
       .rd-foot-wave {
+        border-bottom-left-radius: 12px;
         position: absolute;
         left: 0;
         bottom: 0;

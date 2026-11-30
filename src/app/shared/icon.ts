@@ -79,6 +79,15 @@ const ICONS: Record<string, Prim[]> = {
   ],
   building: [{ d: 'M3 21h18' }, { d: 'M9 21v-6h6v6' }, { d: 'M5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16' }],
   // Lucide 'landmark' — classical columns icon (court / law office)
+    'map-pin': [
+    { d: 'M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z' },
+    { c: [12, 10, 3] },
+  ],
+  info: [
+    { c: [12, 12, 10] },
+    { d: 'M12 16v-4' },
+    { d: 'M12 8h.01' },
+  ],
   landmark: [
     { d: 'M3 22h18' },
     { d: 'M6 18V11' },
