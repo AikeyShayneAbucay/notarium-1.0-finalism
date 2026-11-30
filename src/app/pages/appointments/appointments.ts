@@ -3,6 +3,7 @@ import { ActivatedRoute } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { AppointmentsService, Appointment, AppointmentStatus, APPOINTMENT_STATUSES } from '../../core/appointments';
 import { AuthService } from '../../core/auth';
+import { NotificationsService, InAppNotification } from '../../core/notifications';
 import { UiIcon } from '../../shared/icon';
 import { UiModal } from '../../shared/modal';
 
@@ -332,6 +333,76 @@ const STATUS_PILL: Record<AppointmentStatus, string> = {
                 <strong class="apt-rd-card-value">{{ a.remarks }}</strong>
               </div>
             </div>
+          }
+          @if (relatedNotifDetails(); as ev) {
+            @if (ev['approvedBy']) {
+              <div class="apt-rd-card apt-rd-card-wide apt-rd-card-audit">
+                <div class="apt-rd-card-icon" style="color: #059669"><ui-icon name="check-circle" size="19" /></div>
+                <div class="apt-rd-card-content">
+                  <span class="apt-rd-card-label">Approved By</span>
+                  <strong class="apt-rd-card-value">{{ ev['approvedBy'] }} ({{ ev['approvedByRole'] || 'Staff' }})</strong>
+                  @if (ev['approvedAt']) {
+                    <span class="apt-rd-card-sub">{{ fmtDateTime(ev['approvedAt']) }}</span>
+                  }
+                </div>
+              </div>
+            }
+            @if (ev['rejectedBy']) {
+              <div class="apt-rd-card apt-rd-card-wide apt-rd-card-audit">
+                <div class="apt-rd-card-icon" style="color: #dc2626"><ui-icon name="close" size="19" /></div>
+                <div class="apt-rd-card-content">
+                  <span class="apt-rd-card-label">Rejected By</span>
+                  <strong class="apt-rd-card-value">{{ ev['rejectedBy'] }} ({{ ev['rejectedByRole'] || 'Staff' }})</strong>
+                  @if (ev['rejectionReason']) {
+                    <div class="apt-rd-audit-row">
+                      <b>Reason:</b> {{ ev['rejectionReason'] }}
+                    </div>
+                  }
+                  @if (ev['rejectedAt']) {
+                    <span class="apt-rd-card-sub">{{ fmtDateTime(ev['rejectedAt']) }}</span>
+                  }
+                </div>
+              </div>
+            }
+            @if (ev['rescheduledBy']) {
+              <div class="apt-rd-card apt-rd-card-wide apt-rd-card-audit">
+                <div class="apt-rd-card-icon" style="color: #2563eb"><ui-icon name="calendar" size="19" /></div>
+                <div class="apt-rd-card-content">
+                  <span class="apt-rd-card-label">Rescheduled By</span>
+                  <strong class="apt-rd-card-value">{{ ev['rescheduledBy'] }} ({{ ev['rescheduledByRole'] || 'Staff' }})</strong>
+                  @if (ev['previousDate']) {
+                    <div class="apt-rd-audit-row">
+                      <b>Previous Schedule:</b> {{ fmtDate(ev['previousDate']) }} at {{ fmtTime(ev['previousTime']) }}
+                    </div>
+                  }
+                  @if (ev['newDate']) {
+                    <div class="apt-rd-audit-row">
+                      <b>New Schedule:</b> {{ fmtDate(ev['newDate']) }} at {{ fmtTime(ev['newTime']) }}
+                    </div>
+                  }
+                  @if (ev['rescheduledAt']) {
+                    <span class="apt-rd-card-sub">{{ fmtDateTime(ev['rescheduledAt']) }}</span>
+                  }
+                </div>
+              </div>
+            }
+            @if (ev['cancelledBy'] === 'Client' || a.status === 'Cancelled') {
+              <div class="apt-rd-card apt-rd-card-wide apt-rd-card-audit">
+                <div class="apt-rd-card-icon" style="color: #64748b"><ui-icon name="calendar-x" size="19" /></div>
+                <div class="apt-rd-card-content">
+                  <span class="apt-rd-card-label">Cancellation Initiated By</span>
+                  <strong class="apt-rd-card-value">Client ({{ a.clientName }})</strong>
+                  @if (ev['cancellationReason']) {
+                    <div class="apt-rd-audit-row">
+                      <b>Reason:</b> {{ ev['cancellationReason'] }}
+                    </div>
+                  }
+                  @if (ev['cancelledAt']) {
+                    <span class="apt-rd-card-sub">{{ fmtDateTime(ev['cancelledAt']) }}</span>
+                  }
+                </div>
+              </div>
+            }
           }
         </div>
         <p class="apt-hint" style="margin-top:16px">Approved appointments do not create a notarization record. Records are created in Notarization Records only after the document is notarized.</p>
@@ -1032,6 +1103,22 @@ const STATUS_PILL: Record<AppointmentStatus, string> = {
         border-color: #cbd5e1;
       }
       .apt-rd-card-wide { grid-column: 1 / -1; }
+      .apt-rd-card-audit {
+        background: #fdfbf7;
+        border: 1px solid #ebd9ab;
+      }
+      .apt-rd-card-sub {
+        font-size: 11px;
+        color: #64748b;
+        margin-top: 2px;
+        font-variant-numeric: tabular-nums;
+      }
+      .apt-rd-audit-row {
+        font-size: 12.5px;
+        color: #334155;
+        margin-top: 3px;
+        line-height: 1.45;
+      }
       .apt-rd-card-icon {
         width: 32px;
         height: 32px;
@@ -1422,7 +1509,10 @@ export class AppointmentsPage implements OnInit {
   actionError = signal('');
   acting = false;
 
+  private notifsService = inject(NotificationsService);
+
   detailPick: Appointment | null = null;
+  relatedNotifDetails = signal<Record<string, any> | null>(null);
 
   rejectPick: Appointment | null = null;
   rejectRemarks = '';
@@ -1439,13 +1529,43 @@ export class AppointmentsPage implements OnInit {
   toast = signal<string | null>(null);
   private toastTimer: ReturnType<typeof setTimeout> | undefined;
 
-  private checkQueryParamSelection(rows: Appointment[]): void {
+  private async checkQueryParamSelection(rows: Appointment[]): Promise<void> {
     const qId = this.route.snapshot.queryParams['id'];
     if (!qId || rows.length === 0) return;
     const found = rows.find((r) => r.id === Number(qId) || r.referenceNo === qId);
     if (found) {
       this.detailPick = found;
+      await this.loadAuditForAppointment(found.id);
     }
+  }
+
+  async loadAuditForAppointment(appointmentId: number): Promise<void> {
+    this.relatedNotifDetails.set(null);
+    try {
+      // Find latest notification for this appointment in staffNotifications
+      const notifsList = this.notifsService.staffNotifications();
+      const cached = notifsList.find(
+        (n: InAppNotification) => n.relatedAppointmentId === appointmentId && n.eventDetails
+      );
+      if (cached && cached.eventDetails) {
+        this.relatedNotifDetails.set(cached.eventDetails);
+        return;
+      }
+
+      // Query from notifications table if not cached
+      const { data } = await (this.api as any).sb.client
+        .from('notifications')
+        .select('event_details')
+        .eq('related_appointment_id', appointmentId)
+        .not('event_details', 'is', null)
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (data && data.event_details) {
+        this.relatedNotifDetails.set(data.event_details);
+      }
+    } catch {}
   }
 
   readonly slots = buildSlots();
@@ -1543,6 +1663,7 @@ export class AppointmentsPage implements OnInit {
 
   pickDetails(a: Appointment): void {
     this.detailPick = a;
+    this.loadAuditForAppointment(a.id);
   }
 
   approve(a: Appointment): void {

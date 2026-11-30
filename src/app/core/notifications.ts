@@ -27,6 +27,11 @@ export interface InAppNotification {
   relatedAppointmentId?: number | null;
   relatedDocumentRequestId?: number | null;
   isRead: boolean;
+  recipientRole?: string | null;
+  actorUserId?: string | null;
+  actorName?: string | null;
+  actorRole?: string | null;
+  eventDetails?: Record<string, any> | null;
   createdAt: string;
 }
 
@@ -39,6 +44,11 @@ interface NotificationRow {
   related_appointment_id: number | null;
   related_document_request_id: number | null;
   is_read: boolean;
+  recipient_role?: string | null;
+  actor_user_id?: string | null;
+  actor_name?: string | null;
+  actor_role?: string | null;
+  event_details?: Record<string, any> | null;
   created_at: string;
 }
 
@@ -52,6 +62,11 @@ function fromRow(r: NotificationRow): InAppNotification {
     relatedAppointmentId: r.related_appointment_id,
     relatedDocumentRequestId: r.related_document_request_id,
     isRead: !!r.is_read,
+    recipientRole: r.recipient_role || null,
+    actorUserId: r.actor_user_id || null,
+    actorName: r.actor_name || null,
+    actorRole: r.actor_role || null,
+    eventDetails: r.event_details || null,
     createdAt: r.created_at,
   };
 }
@@ -296,8 +311,9 @@ export class NotificationsService {
   }
 
   /**
-   * Dispatches persistent notifications to all office Staff and Admin accounts.
-   * Used for appointment submissions, approvals, rejections, rescheduling, and cancellations.
+   * Dispatches persistent notifications to Admin and/or Staff accounts based on role rules.
+   * - 'admin_only': Only goes to Admin profiles (e.g. Staff approvals, Staff rejections, Staff reschedules)
+   * - 'all_staff': Goes to BOTH Admin and Staff (e.g. New appointment booking, Client cancellation)
    */
   async notifyStaff(p: {
     title: string;
@@ -305,56 +321,99 @@ export class NotificationsService {
     type: NotificationType;
     appointmentId?: number;
     documentRequestId?: number;
+    targetRole?: 'admin_only' | 'all_staff';
+    actorName?: string;
+    actorRole?: string;
+    actorUserId?: string;
+    eventDetails?: Record<string, any>;
   }): Promise<void> {
-    const dedupKey = p.type + '_' + (p.appointmentId ?? '') + '_' + p.title;
+    const dedupKey = p.type + '_' + (p.appointmentId ?? '') + '_' + p.title + '_' + (p.actorName ?? '');
     if (this.recentDispatches.has(dedupKey)) {
       return; // Deduplicated
     }
     this.recentDispatches.add(dedupKey);
     setTimeout(() => this.recentDispatches.delete(dedupKey), 12000);
 
+    const targetMode = p.targetRole ?? 'all_staff';
+
     try {
       // Find all staff & admin profile UUIDs
       const { data: profiles, error } = await this.sb.client
         .from('profiles')
-        .select('auth_user_id, role');
+        .select('auth_user_id, role, name, email');
 
-      let targets: string[] = [];
+      const adminUuid = '4e8e6cdd-5efc-45a7-a4e1-10c4fc264f72';
+      const staffUuid = '3cdec896-8894-4f7f-b0be-1cc76d22e22b';
+
+      let targets: { userId: string; role: string }[] = [];
+
       if (!error && profiles && profiles.length > 0) {
-        targets = profiles
-          .filter((pr) => pr.auth_user_id && (pr.role === 'admin' || pr.role === 'staff'))
-          .map((pr) => pr.auth_user_id as string);
+        for (const pr of profiles) {
+          if (!pr.auth_user_id) continue;
+          const role = (pr.role || '').toLowerCase();
+          if (targetMode === 'admin_only') {
+            if (role === 'admin') {
+              targets.push({ userId: pr.auth_user_id, role: 'admin' });
+            }
+          } else {
+            if (role === 'admin' || role === 'staff') {
+              targets.push({ userId: pr.auth_user_id, role });
+            }
+          }
+        }
       }
 
-      // Fallback known UUIDs for Admin and Secretary
+      // Fallback known UUIDs if profiles table is empty or unlinked
       if (targets.length === 0) {
-        targets = [
-          '4e8e6cdd-5efc-45a7-a4e1-10c4fc264f72', // Admin
-          '3cdec896-8894-4f7f-b0be-1cc76d22e22b', // Secretary
-        ];
+        if (targetMode === 'admin_only') {
+          targets = [{ userId: adminUuid, role: 'admin' }];
+        } else {
+          targets = [
+            { userId: adminUuid, role: 'admin' },
+            { userId: staffUuid, role: 'staff' },
+          ];
+        }
       }
 
-      targets = Array.from(new Set(targets));
+      // Deduplicate targets by userId
+      const seen = new Set<string>();
+      targets = targets.filter(t => {
+        if (seen.has(t.userId)) return false;
+        seen.add(t.userId);
+        return true;
+      });
 
-      for (const userId of targets) {
+      for (const target of targets) {
         try {
+          // Attempt enhanced RPC with role and actor context
           const { error: rpcErr } = await this.sb.client.rpc('create_client_notification', {
-            p_user_id: userId,
+            p_user_id: target.userId,
             p_title: p.title,
             p_message: p.message,
             p_type: p.type,
             p_appointment_id: p.appointmentId ?? null,
             p_document_request_id: p.documentRequestId ?? null,
+            p_recipient_role: target.role,
+            p_actor_user_id: p.actorUserId ?? null,
+            p_actor_name: p.actorName ?? null,
+            p_actor_role: p.actorRole ?? null,
+            p_event_details: p.eventDetails ?? null,
           });
 
+          // Fallback to table insert if RPC doesn't match parameter signature
           if (rpcErr) {
             await this.sb.client.from('notifications').insert({
-              user_id: userId,
+              user_id: target.userId,
               title: p.title,
               message: p.message,
               notification_type: p.type,
               related_appointment_id: p.appointmentId ?? null,
               related_document_request_id: p.documentRequestId ?? null,
+              recipient_role: target.role,
+              actor_user_id: p.actorUserId ?? null,
+              actor_name: p.actorName ?? null,
+              actor_role: p.actorRole ?? null,
+              event_details: p.eventDetails ?? null,
               is_read: false,
             });
           }

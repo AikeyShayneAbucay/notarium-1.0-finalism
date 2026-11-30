@@ -282,9 +282,20 @@ export class AppointmentsService {
       // Persistent Real-Time Notification for BOTH Admin and Staff
       this.notifications.notifyStaff({
         title: 'New Appointment Request',
-        message: `A client submitted a new appointment request: ${appt.clientName} (${appt.referenceNo}) for ${appt.documentType} on ${appt.appointmentDate} at ${appt.appointmentTime}.`,
+        message: `A new appointment request has been submitted by ${appt.clientName}.`,
         type: 'appointment_submitted',
         appointmentId: appt.id,
+        targetRole: 'all_staff',
+        eventDetails: {
+          referenceNo: appt.referenceNo,
+          clientName: appt.clientName,
+          clientEmail: appt.clientEmail,
+          contactNumber: appt.contactNumber,
+          documentType: appt.documentType,
+          appointmentDate: appt.appointmentDate,
+          appointmentTime: appt.appointmentTime,
+          submittedAt: appt.createdAt,
+        },
       }).catch(() => {});
 
       return { appointment: appt, error: null };
@@ -305,10 +316,23 @@ export class AppointmentsService {
       // Persistent Real-Time Notification for Staff & Admin when client cancels
       const appt = await this.getById(id);
       this.notifications.notifyStaff({
-        title: 'Appointment Cancelled',
-        message: `Appointment ${appt?.referenceNo || id} was cancelled by client${appt?.clientName ? ' (' + appt.clientName + ')' : ''}.${reason ? ' Reason: ' + reason : ''}`,
+        title: 'Appointment Cancelled by Client',
+        message: `${appt?.clientName || 'Client'} has cancelled their appointment.`,
         type: 'appointment_cancelled',
         appointmentId: id,
+        targetRole: 'all_staff',
+        eventDetails: {
+          referenceNo: appt?.referenceNo,
+          clientName: appt?.clientName,
+          clientEmail: appt?.clientEmail,
+          contactNumber: appt?.contactNumber,
+          documentType: appt?.documentType,
+          appointmentDate: appt?.appointmentDate,
+          appointmentTime: appt?.appointmentTime,
+          cancellationReason: reason,
+          cancelledBy: 'Client',
+          cancelledAt: new Date().toISOString(),
+        },
       }).catch(() => {});
 
       return null;
@@ -398,29 +422,79 @@ export class AppointmentsService {
         msg = `Your appointment ${ref} has been cancelled.${remarks ? ' Remarks: ' + remarks : ''}`;
       }
 
-      // Persistent Real-Time Notification for Staff & Admin
-      let staffTitle = `Appointment ${status}`;
-      let staffMsg = `Appointment ${ref} for ${appt.clientName || 'Client'} has been ${status.toLowerCase()}.`;
-      if (status === 'Approved') {
-        staffTitle = 'Appointment Approved';
-        staffMsg = `Appointment ${ref} for ${appt.clientName || 'Client'} has been approved for ${appt.appointmentDate || ''} at ${appt.appointmentTime || ''}.`;
-      } else if (status === 'Rejected') {
-        staffTitle = 'Appointment Rejected';
-        staffMsg = `Appointment ${ref} for ${appt.clientName || 'Client'} has been rejected.${remarks ? ' Reason: ' + remarks : ''}`;
-      } else if (status === 'Cancelled') {
-        staffTitle = 'Appointment Cancelled';
-        staffMsg = `Appointment ${ref} for ${appt.clientName || 'Client'} has been cancelled.${remarks ? ' Remarks: ' + remarks : ''}`;
-      } else if (status === 'Completed') {
-        staffTitle = 'Appointment Completed';
-        staffMsg = `Appointment ${ref} for ${appt.clientName || 'Client'} has been completed.`;
-      }
+      // Role-based notification distribution:
+      // Staff approvals and rejections go to ADMIN only.
+      // The actual name and role of the authenticated staff member are recorded.
+      const actorName = staff?.name || 'Office Staff';
+      const actorRole = staff?.role || 'staff';
+      const actorUserId = staff?.authUserId;
 
-      this.notifications.notifyStaff({
-        title: staffTitle,
-        message: staffMsg,
-        type: eventType,
-        appointmentId: id,
-      }).catch(() => {});
+      if (status === 'Approved') {
+        this.notifications.notifyStaff({
+          title: 'Appointment Approved',
+          message: `Staff ${actorName} has approved the appointment request of ${appt.clientName || 'Client'}.`,
+          type: 'appointment_approved',
+          appointmentId: id,
+          targetRole: 'admin_only',
+          actorName,
+          actorRole,
+          actorUserId,
+          eventDetails: {
+            referenceNo: ref,
+            clientName: appt.clientName,
+            clientEmail: appt.clientEmail,
+            contactNumber: appt.contactNumber,
+            documentType: appt.documentType,
+            appointmentDate: appt.appointmentDate,
+            appointmentTime: appt.appointmentTime,
+            approvedBy: actorName,
+            approvedByRole: actorRole,
+            approvedAt: new Date().toISOString(),
+          },
+        }).catch(() => {});
+      } else if (status === 'Rejected') {
+        this.notifications.notifyStaff({
+          title: 'Appointment Rejected',
+          message: `Staff ${actorName} has rejected the appointment request of ${appt.clientName || 'Client'}.`,
+          type: 'appointment_rejected',
+          appointmentId: id,
+          targetRole: 'admin_only',
+          actorName,
+          actorRole,
+          actorUserId,
+          eventDetails: {
+            referenceNo: ref,
+            clientName: appt.clientName,
+            clientEmail: appt.clientEmail,
+            contactNumber: appt.contactNumber,
+            documentType: appt.documentType,
+            requestedDate: appt.appointmentDate,
+            requestedTime: appt.appointmentTime,
+            rejectionReason: remarks || 'No reason provided',
+            rejectedBy: actorName,
+            rejectedByRole: actorRole,
+            rejectedAt: new Date().toISOString(),
+          },
+        }).catch(() => {});
+      } else if (status === 'Completed') {
+        this.notifications.notifyStaff({
+          title: 'Appointment Completed',
+          message: `Appointment ${ref} for ${appt.clientName || 'Client'} has been completed by ${actorName}.`,
+          type: 'appointment_completed',
+          appointmentId: id,
+          targetRole: 'admin_only',
+          actorName,
+          actorRole,
+          actorUserId,
+          eventDetails: {
+            referenceNo: ref,
+            clientName: appt.clientName,
+            documentType: appt.documentType,
+            completedBy: actorName,
+            completedAt: new Date().toISOString(),
+          },
+        }).catch(() => {});
+      }
 
       const emailRes = await this.notifications.dispatchNotificationAndEmail({
         eventType,
@@ -518,12 +592,35 @@ export class AppointmentsService {
     let feedback = `Appointment ${ref} rescheduled to ${date} ${time}.`;
 
     if (appt && appt.userId) {
-      // Persistent Real-Time Notification for Staff & Admin
+      const actorName = staff?.name || 'Office Staff';
+      const actorRole = staff?.role || 'staff';
+      const actorUserId = staff?.authUserId;
+
+      // Role-based notification: Rescheduling by Staff goes to ADMIN only.
       this.notifications.notifyStaff({
         title: 'Appointment Rescheduled',
-        message: `Appointment ${ref} for ${appt.clientName || 'Client'} has been rescheduled to ${date} at ${time}.${remarks ? ' Note: ' + remarks : ''}`,
+        message: `Staff ${actorName} has rescheduled the appointment of ${appt.clientName || 'Client'}.`,
         type: 'appointment_rescheduled',
         appointmentId: id,
+        targetRole: 'admin_only',
+        actorName,
+        actorRole,
+        actorUserId,
+        eventDetails: {
+          referenceNo: ref,
+          clientName: appt.clientName,
+          clientEmail: appt.clientEmail,
+          contactNumber: appt.contactNumber,
+          documentType: appt.documentType,
+          previousDate: appt.appointmentDate,
+          previousTime: appt.appointmentTime,
+          newDate: date,
+          newTime: time,
+          rescheduledBy: actorName,
+          rescheduledByRole: actorRole,
+          rescheduledAt: new Date().toISOString(),
+          remarks: remarks || undefined,
+        },
       }).catch(() => {});
 
       const emailRes = await this.notifications.dispatchNotificationAndEmail({
