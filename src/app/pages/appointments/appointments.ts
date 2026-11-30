@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { AppointmentsService, Appointment, AppointmentStatus, APPOINTMENT_STATUSES } from '../../core/appointments';
 import { AuthService } from '../../core/auth';
 import { NotificationsService, InAppNotification } from '../../core/notifications';
+import { AppointmentDetailsModalComponent, AppointmentAuditDetails } from '../../shared/appointment-modal';
 import { UiIcon } from '../../shared/icon';
 import { UiModal } from '../../shared/modal';
 
@@ -18,7 +19,7 @@ const STATUS_PILL: Record<AppointmentStatus, string> = {
 
 @Component({
   selector: 'app-appointments',
-  imports: [FormsModule, UiIcon, UiModal],
+  imports: [FormsModule, UiIcon, UiModal, AppointmentDetailsModalComponent],
   template: `
     <div class="pg">
       <header class="page-head">
@@ -200,224 +201,13 @@ const STATUS_PILL: Record<AppointmentStatus, string> = {
     </div>
 
     <!-- Details modal — NOTARIX branded design matching Records Details -->
-    <ui-modal [open]="detailPick !== null" width="650px" footClass="apt-rd-modal-foot" (close)="detailPick = null">
-      <ng-template #head>
-        <header class="apt-rd-header">
-          <svg class="apt-rd-header-swoosh" viewBox="0 0 200 90" fill="none">
-            <path d="M10 0 C70 45 130 75 200 45" stroke="#c9a544" stroke-width="1.8" opacity="0.65" />
-            <path d="M40 0 C95 32 150 52 200 15" stroke="#c9a544" stroke-width="1.2" opacity="0.4" />
-          </svg>
-          <div class="apt-rd-header-left">
-            <svg class="apt-rd-scales-logo" viewBox="0 0 64 64" fill="none" stroke="#d5ae4f" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="32" cy="9" r="1.4" fill="#d5ae4f" stroke="none" />
-              <path d="M32 12v36" /><path d="M12 18h40" />
-              <path d="M12 18l-7 11M12 18l7 11" /><path d="M2.5 29a9.5 7.5 0 0 0 19 0" />
-              <path d="M52 18l-7 11M52 18l7 11" /><path d="M42.5 29a9.5 7.5 0 0 0 19 0" />
-              <path d="M22 52h20" /><path d="M25 48h14" />
-            </svg>
-            <div class="apt-rd-header-divider"></div>
-            <div class="apt-rd-header-titles">
-              <h2 class="apt-rd-header-title">Appointment Details</h2>
-              <p class="apt-rd-header-sub">View complete information about this appointment.</p>
-            </div>
-          </div>
-          <button type="button" class="apt-rd-header-close" aria-label="Close" (click)="detailPick = null">
-            <ui-icon name="close" size="18" />
-          </button>
-        </header>
-      </ng-template>
-
-      @if (detailPick; as a) {
-        <!-- Hero section: Reference No + Status badge -->
-        <div class="apt-rd-hero">
-          <div class="apt-doc-badge-wrap">
-            <span class="apt-sparkle sp-1">✦</span>
-            <span class="apt-sparkle sp-2">✦</span>
-            <span class="apt-sparkle sp-3">✦</span>
-            <div class="apt-doc-badge-circle">
-              <svg viewBox="0 0 64 64" fill="none" class="apt-doc-badge-art">
-                <rect x="8" y="14" width="48" height="42" rx="6" fill="#ffffff" stroke="#17483a" stroke-width="2.6"/>
-                <path d="M8 26h48" stroke="#17483a" stroke-width="2.4"/>
-                <rect x="20" y="10" width="5" height="10" rx="2.5" fill="#17483a"/>
-                <rect x="39" y="10" width="5" height="10" rx="2.5" fill="#17483a"/>
-                <circle cx="22" cy="38" r="3.5" fill="#17483a"/>
-                <circle cx="32" cy="38" r="3.5" fill="#c9a544"/>
-                <circle cx="42" cy="38" r="3.5" fill="#17483a"/>
-              </svg>
-            </div>
-          </div>
-          <div class="apt-rd-hero-info">
-            <div class="apt-rd-hero-top">
-              <span class="apt-rd-hero-refno">{{ a.referenceNo }}</span>
-              <span class="apt-rd-status-pill" [class]="aptStatusClass(a.status)">
-                <ui-icon [name]="aptStatusIcon(a.status)" size="13" />
-                {{ a.status }}
-              </span>
-            </div>
-            <div class="apt-rd-hero-type">{{ a.documentType }}</div>
-          </div>
-        </div>
-
-        <!-- Info Cards Grid -->
-        <div class="apt-rd-cards-grid">
-          <div class="apt-rd-card">
-            <div class="apt-rd-card-icon"><ui-icon name="user" size="19" /></div>
-            <div class="apt-rd-card-content">
-              <span class="apt-rd-card-label">Client Name</span>
-              <strong class="apt-rd-card-value">{{ a.clientName }}</strong>
-            </div>
-          </div>
-          <div class="apt-rd-card">
-            <div class="apt-rd-card-icon"><ui-icon name="mail" size="19" /></div>
-            <div class="apt-rd-card-content">
-              <span class="apt-rd-card-label">Gmail</span>
-              <strong class="apt-rd-card-value">{{ a.clientEmail }}</strong>
-            </div>
-          </div>
-          <div class="apt-rd-card">
-            <div class="apt-rd-card-icon"><ui-icon name="phone" size="19" /></div>
-            <div class="apt-rd-card-content">
-              <span class="apt-rd-card-label">Contact Number</span>
-              <strong class="apt-rd-card-value">{{ a.contactNumber }}</strong>
-            </div>
-          </div>
-          <div class="apt-rd-card">
-            <div class="apt-rd-card-icon"><ui-icon name="file" size="19" /></div>
-            <div class="apt-rd-card-content">
-              <span class="apt-rd-card-label">Document Type</span>
-              <strong class="apt-rd-card-value">{{ a.documentType }}</strong>
-            </div>
-          </div>
-          <div class="apt-rd-card">
-            <div class="apt-rd-card-icon"><ui-icon name="calendar" size="19" /></div>
-            <div class="apt-rd-card-content">
-              <span class="apt-rd-card-label">Appointment Date</span>
-              <strong class="apt-rd-card-value">{{ fmtDate(a.appointmentDate) }}</strong>
-            </div>
-          </div>
-          <div class="apt-rd-card">
-            <div class="apt-rd-card-icon"><ui-icon name="clock" size="19" /></div>
-            <div class="apt-rd-card-content">
-              <span class="apt-rd-card-label">Appointment Time</span>
-              <strong class="apt-rd-card-value">{{ fmtTime(a.appointmentTime) }}</strong>
-            </div>
-          </div>
-          <div class="apt-rd-card">
-            <div class="apt-rd-card-icon"><ui-icon name="info" size="19" /></div>
-            <div class="apt-rd-card-content">
-              <span class="apt-rd-card-label">Requested On</span>
-              <strong class="apt-rd-card-value">{{ fmtDateTime(a.createdAt) }}</strong>
-            </div>
-          </div>
-          <div class="apt-rd-card">
-            <div class="apt-rd-card-icon"><ui-icon name="edit" size="19" /></div>
-            <div class="apt-rd-card-content">
-              <span class="apt-rd-card-label">Last Update</span>
-              <strong class="apt-rd-card-value">{{ fmtDateTime(a.updatedAt) }}</strong>
-            </div>
-          </div>
-          @if (a.purpose) {
-            <div class="apt-rd-card apt-rd-card-wide">
-              <div class="apt-rd-card-icon"><ui-icon name="file" size="19" /></div>
-              <div class="apt-rd-card-content">
-                <span class="apt-rd-card-label">Purpose</span>
-                <strong class="apt-rd-card-value">{{ a.purpose }}</strong>
-              </div>
-            </div>
-          }
-          @if (a.remarks) {
-            <div class="apt-rd-card apt-rd-card-wide">
-              <div class="apt-rd-card-icon"><ui-icon name="info" size="19" /></div>
-              <div class="apt-rd-card-content">
-                <span class="apt-rd-card-label">Remarks</span>
-                <strong class="apt-rd-card-value">{{ a.remarks }}</strong>
-              </div>
-            </div>
-          }
-          @if (relatedNotifDetails(); as ev) {
-            @if (ev['approvedBy']) {
-              <div class="apt-rd-card apt-rd-card-wide apt-rd-card-audit">
-                <div class="apt-rd-card-icon" style="color: #059669"><ui-icon name="check-circle" size="19" /></div>
-                <div class="apt-rd-card-content">
-                  <span class="apt-rd-card-label">Approved By</span>
-                  <strong class="apt-rd-card-value">{{ ev['approvedBy'] }} ({{ ev['approvedByRole'] || 'Staff' }})</strong>
-                  @if (ev['approvedAt']) {
-                    <span class="apt-rd-card-sub">{{ fmtDateTime(ev['approvedAt']) }}</span>
-                  }
-                </div>
-              </div>
-            }
-            @if (ev['rejectedBy']) {
-              <div class="apt-rd-card apt-rd-card-wide apt-rd-card-audit">
-                <div class="apt-rd-card-icon" style="color: #dc2626"><ui-icon name="close" size="19" /></div>
-                <div class="apt-rd-card-content">
-                  <span class="apt-rd-card-label">Rejected By</span>
-                  <strong class="apt-rd-card-value">{{ ev['rejectedBy'] }} ({{ ev['rejectedByRole'] || 'Staff' }})</strong>
-                  @if (ev['rejectionReason']) {
-                    <div class="apt-rd-audit-row">
-                      <b>Reason:</b> {{ ev['rejectionReason'] }}
-                    </div>
-                  }
-                  @if (ev['rejectedAt']) {
-                    <span class="apt-rd-card-sub">{{ fmtDateTime(ev['rejectedAt']) }}</span>
-                  }
-                </div>
-              </div>
-            }
-            @if (ev['rescheduledBy']) {
-              <div class="apt-rd-card apt-rd-card-wide apt-rd-card-audit">
-                <div class="apt-rd-card-icon" style="color: #2563eb"><ui-icon name="calendar" size="19" /></div>
-                <div class="apt-rd-card-content">
-                  <span class="apt-rd-card-label">Rescheduled By</span>
-                  <strong class="apt-rd-card-value">{{ ev['rescheduledBy'] }} ({{ ev['rescheduledByRole'] || 'Staff' }})</strong>
-                  @if (ev['previousDate']) {
-                    <div class="apt-rd-audit-row">
-                      <b>Previous Schedule:</b> {{ fmtDate(ev['previousDate']) }} at {{ fmtTime(ev['previousTime']) }}
-                    </div>
-                  }
-                  @if (ev['newDate']) {
-                    <div class="apt-rd-audit-row">
-                      <b>New Schedule:</b> {{ fmtDate(ev['newDate']) }} at {{ fmtTime(ev['newTime']) }}
-                    </div>
-                  }
-                  @if (ev['rescheduledAt']) {
-                    <span class="apt-rd-card-sub">{{ fmtDateTime(ev['rescheduledAt']) }}</span>
-                  }
-                </div>
-              </div>
-            }
-            @if (ev['cancelledBy'] === 'Client' || a.status === 'Cancelled') {
-              <div class="apt-rd-card apt-rd-card-wide apt-rd-card-audit">
-                <div class="apt-rd-card-icon" style="color: #64748b"><ui-icon name="calendar-x" size="19" /></div>
-                <div class="apt-rd-card-content">
-                  <span class="apt-rd-card-label">Cancellation Initiated By</span>
-                  <strong class="apt-rd-card-value">Client ({{ a.clientName }})</strong>
-                  @if (ev['cancellationReason']) {
-                    <div class="apt-rd-audit-row">
-                      <b>Reason:</b> {{ ev['cancellationReason'] }}
-                    </div>
-                  }
-                  @if (ev['cancelledAt']) {
-                    <span class="apt-rd-card-sub">{{ fmtDateTime(ev['cancelledAt']) }}</span>
-                  }
-                </div>
-              </div>
-            }
-          }
-        </div>
-        <p class="apt-hint" style="margin-top:16px">Approved appointments do not create a notarization record. Records are created in Notarization Records only after the document is notarized.</p>
-      }
-
-      <ng-template #foot>
-        <svg class="apt-rd-foot-wave" viewBox="0 0 120 56" fill="none">
-          <path d="M0 56 L0 18 Q45 8 75 34 T120 56 Z" fill="#12332b" />
-          <path d="M0 18 Q45 8 75 34 T120 56" stroke="#c9a544" stroke-width="1.8" />
-        </svg>
-        <div class="apt-rd-foot-actions">
-          <!-- X icon in header is the only close control -->
-        </div>
-      </ng-template>
-    </ui-modal>
+    <app-appointment-modal
+      [open]="detailPick !== null"
+      [appointment]="detailPick"
+      [auditDetails]="relatedNotifDetails()"
+      [showGoToManagement]="false"
+      (close)="detailPick = null"
+    />
 
     <!-- Reject modal — NOTARIX branded design -->
     <ui-modal [open]="rejectPick !== null" width="560px" footClass="apt-rd-modal-foot" (close)="rejectPick = null">

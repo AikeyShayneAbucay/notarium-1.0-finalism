@@ -1,15 +1,17 @@
-import { Component, HostListener, OnDestroy, OnInit, inject } from '@angular/core';
+import { Component, HostListener, OnDestroy, OnInit, inject, signal } from '@angular/core';
 import { NavigationEnd, Router, RouterLink } from '@angular/router';
 import { filter } from 'rxjs';
 import { AuthService } from '../core/auth';
 import { ActivityLogService } from '../core/activity';
 import { NotificationsService, InAppNotification, NotificationType } from '../core/notifications';
+import { AppointmentsService, Appointment } from '../core/appointments';
+import { AppointmentDetailsModalComponent, AppointmentAuditDetails } from '../shared/appointment-modal';
 import { initialsOf } from '../core/models';
 import { UiIcon } from '../shared/icon';
 
 @Component({
   selector: 'app-topbar',
-  imports: [UiIcon, RouterLink],
+  imports: [UiIcon, RouterLink, AppointmentDetailsModalComponent],
   template: `
     <header class="tb">
       <div class="tb-crumb">
@@ -147,6 +149,16 @@ import { UiIcon } from '../shared/icon';
         </div>
       </div>
     </header>
+
+    <!-- Global Appointment Details Modal for Notifications -->
+    <app-appointment-modal
+      [open]="appointmentModalOpen()"
+      [appointment]="selectedAppointment()"
+      [auditDetails]="selectedAuditDetails()"
+      [showGoToManagement]="true"
+      (close)="appointmentModalOpen.set(false)"
+      (goToManagement)="appointmentModalOpen.set(false)"
+    />
   `,
   styles: [
     `
@@ -546,10 +558,16 @@ export class Topbar implements OnInit, OnDestroy {
   notifs = inject(NotificationsService);
   private activity = inject(ActivityLogService);
   private router = inject(Router);
+  private aptService = inject(AppointmentsService);
 
   title = '';
   menu = false;
   notifOpen = false;
+
+  // Selected appointment details modal state (opens directly without route change)
+  selectedAppointment = signal<Appointment | null>(null);
+  selectedAuditDetails = signal<AppointmentAuditDetails | null>(null);
+  appointmentModalOpen = signal<boolean>(false);
 
   private unsubscribeRealtime?: () => void;
 
@@ -605,11 +623,50 @@ export class Topbar implements OnInit, OnDestroy {
       this.notifs.markAsRead(n.id);
     }
     this.notifOpen = false;
+
     if (n.relatedAppointmentId) {
-      this.router.navigate(['/appointments'], { queryParams: { id: n.relatedAppointmentId } });
-    } else {
-      this.router.navigate(['/appointments']);
+      try {
+        const apt = await this.aptService.getById(n.relatedAppointmentId);
+        if (apt) {
+          this.selectedAppointment.set(apt);
+
+          // Build audit details from notification metadata or message text
+          const audit: AppointmentAuditDetails = {};
+          if (n.eventDetails) {
+            Object.assign(audit, n.eventDetails);
+          }
+
+          if (n.notificationType === 'appointment_approved') {
+            audit.approvedBy = audit.approvedBy || n.actorName || (n.message.match(/Staff (.*?) has approved/)?.[1] ?? 'Office Staff');
+            audit.approvedByRole = audit.approvedByRole || n.actorRole || 'Staff';
+            audit.approvedAt = audit.approvedAt || n.createdAt;
+          } else if (n.notificationType === 'appointment_rejected') {
+            audit.rejectedBy = audit.rejectedBy || n.actorName || (n.message.match(/Staff (.*?) has rejected/)?.[1] ?? 'Office Staff');
+            audit.rejectedByRole = audit.rejectedByRole || n.actorRole || 'Staff';
+            audit.rejectedAt = audit.rejectedAt || n.createdAt;
+            audit.rejectionReason = audit.rejectionReason || (n.message.match(/Reason:\s*(.*)/)?.[1] ?? apt.remarks);
+          } else if (n.notificationType === 'appointment_rescheduled') {
+            audit.rescheduledBy = audit.rescheduledBy || n.actorName || (n.message.match(/Staff (.*?) has rescheduled/)?.[1] ?? 'Office Staff');
+            audit.rescheduledByRole = audit.rescheduledByRole || n.actorRole || 'Staff';
+            audit.rescheduledAt = audit.rescheduledAt || n.createdAt;
+            audit.rescheduleReason = audit.rescheduleReason || (n.message.match(/Reason:\s*(.*)/)?.[1] ?? apt.remarks);
+            audit.newDate = audit.newDate || apt.appointmentDate;
+            audit.newTime = audit.newTime || apt.appointmentTime;
+          } else if (n.notificationType === 'appointment_cancelled') {
+            audit.cancelledBy = 'Client';
+            audit.cancelledAt = audit.cancelledAt || n.createdAt;
+            audit.cancellationReason = audit.cancellationReason || (n.message.match(/Reason:\s*(.*)/)?.[1] ?? apt.remarks);
+          }
+
+          this.selectedAuditDetails.set(audit);
+          this.appointmentModalOpen.set(true);
+          return;
+        }
+      } catch {}
     }
+
+    // Fallback if no appointment linked or couldn't fetch
+    this.router.navigate(['/appointments']);
   }
 
   iconName(type: string): string {

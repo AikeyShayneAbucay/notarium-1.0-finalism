@@ -385,7 +385,7 @@ export class NotificationsService {
 
       for (const target of targets) {
         try {
-          // Attempt enhanced RPC with role and actor context
+          // Standard 6-parameter RPC supported by remote Supabase schema
           const { error: rpcErr } = await this.sb.client.rpc('create_client_notification', {
             p_user_id: target.userId,
             p_title: p.title,
@@ -393,14 +393,9 @@ export class NotificationsService {
             p_type: p.type,
             p_appointment_id: p.appointmentId ?? null,
             p_document_request_id: p.documentRequestId ?? null,
-            p_recipient_role: target.role,
-            p_actor_user_id: p.actorUserId ?? null,
-            p_actor_name: p.actorName ?? null,
-            p_actor_role: p.actorRole ?? null,
-            p_event_details: p.eventDetails ?? null,
           });
 
-          // Fallback to table insert if RPC doesn't match parameter signature
+          // Fallback to direct insert with base schema columns if RPC fails
           if (rpcErr) {
             await this.sb.client.from('notifications').insert({
               user_id: target.userId,
@@ -409,11 +404,6 @@ export class NotificationsService {
               notification_type: p.type,
               related_appointment_id: p.appointmentId ?? null,
               related_document_request_id: p.documentRequestId ?? null,
-              recipient_role: target.role,
-              actor_user_id: p.actorUserId ?? null,
-              actor_name: p.actorName ?? null,
-              actor_role: p.actorRole ?? null,
-              event_details: p.eventDetails ?? null,
               is_read: false,
             });
           }
