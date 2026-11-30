@@ -41,6 +41,21 @@ import { UiIcon } from './icon';
         display: flex;
         flex-direction: column;
         position: relative;
+        font-variant-numeric: tabular-nums lining-nums;
+      }
+
+      /* Consistent professional number typography inside all modals */
+      .box input,
+      .box select,
+      .box textarea,
+      .box .doc-no,
+      .box dd,
+      .box dt,
+      .box [class*="-date"],
+      .box [class*="-time"],
+      .box [class*="-ref"],
+      .box [class*="-doc"] {
+        font-variant-numeric: tabular-nums lining-nums;
       }
 
       @keyframes box-in {

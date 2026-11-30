@@ -978,11 +978,13 @@ const STATUS_PILL: Record<AppointmentStatus, string> = {
         flex-wrap: wrap;
       }
       .apt-rd-hero-refno {
-        font-family: var(--font-heading);
+        /* Inter instead of Playfair for reference numbers — crisp, scannable */
+        font-family: var(--font-body);
         font-size: 23px;
         font-weight: 800;
         color: #0f172a;
-        letter-spacing: -0.01em;
+        letter-spacing: -0.02em;
+        font-variant-numeric: tabular-nums;
       }
       .apt-rd-hero-type {
         font-size: 14px;
@@ -1054,6 +1056,8 @@ const STATUS_PILL: Record<AppointmentStatus, string> = {
         color: #0f172a;
         font-weight: 700;
         word-break: break-word;
+        /* Tabular-nums for dates, times, contact numbers, reference numbers */
+        font-variant-numeric: tabular-nums;
       }
 
       /* Modal footer */
@@ -1187,10 +1191,13 @@ const STATUS_PILL: Record<AppointmentStatus, string> = {
         min-width: 0;
       }
       .apt-action-card-ref {
-        font-family: var(--font-heading);
+        /* Inter for reference numbers in confirmation cards */
+        font-family: var(--font-body);
         font-size: 14px;
         font-weight: 700;
         color: #0f172a;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: -0.01em;
       }
       .apt-action-card-client {
         font-size: 12.5px;
@@ -1201,6 +1208,7 @@ const STATUS_PILL: Record<AppointmentStatus, string> = {
         font-size: 12px;
         color: #64748b;
         margin-top: 1px;
+        font-variant-numeric: tabular-nums;
       }
 
       .apt-action-divider {
@@ -1249,6 +1257,7 @@ const STATUS_PILL: Record<AppointmentStatus, string> = {
         color: #0f172a;
         padding: 0 12px;
         transition: all 0.15s ease;
+        font-variant-numeric: tabular-nums;
       }
       select.apt-action-input { padding-right: 28px; }
       .apt-action-input:focus {

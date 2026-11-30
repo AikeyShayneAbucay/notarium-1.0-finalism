@@ -1047,6 +1047,8 @@ interface RecordForm {
         font-family: inherit;
         transition: all 0.15s ease;
         box-sizing: border-box;
+        /* Tabular numerals for clean number input (dates, doc numbers) */
+        font-variant-numeric: tabular-nums;
       }
       select.form-card-input {
         padding-right: 28px;
@@ -1230,11 +1232,14 @@ interface RecordForm {
         flex-wrap: wrap;
       }
       .rd-hero-docno {
-        font-family: var(--font-heading);
+        /* Use Inter (body font) for document numbers — avoids Playfair's
+           decorative old-style numerals which are hard to scan at a glance */
+        font-family: var(--font-body);
         font-size: 25px;
         font-weight: 800;
         color: #0f172a;
-        letter-spacing: -0.01em;
+        letter-spacing: -0.02em;
+        font-variant-numeric: tabular-nums;
       }
       .rd-hero-type {
         font-size: 15px;
@@ -1328,6 +1333,9 @@ interface RecordForm {
         color: #0f172a;
         font-weight: 700;
         word-break: break-word;
+        /* Tabular-nums ensures digits (dates, contact numbers, doc numbers)
+           align cleanly and render with equal-width numeral slots */
+        font-variant-numeric: tabular-nums;
       }
       .rd-card-status-wrap {
         margin-top: 2px;
